@@ -1,0 +1,52 @@
+import { PackageItem, UpdatePackageItem } from '../types';
+
+export const INITIAL_PACKAGES: PackageItem[] = [
+  { id: '7zip.7zip', name: '7-Zip', category: 'System Utilities', description: 'High compression ratio file archiver' },
+  { id: 'Anthropic.Claude', name: 'Claude', category: 'Development & AI', description: 'Official Claude desktop AI assistant app' },
+  { id: 'Blizzard.BattleNet', name: 'Battle.net', category: 'Gaming & Launchers', description: 'Battle.net desktop gaming launcher' },
+  { id: '9PLM9XGG6VKS', name: 'ChatGPT', source: 'msstore', category: 'AI Assistants', description: 'OpenAI ChatGPT desktop application for Windows' },
+  { id: 'CrystalDewWorld.CrystalDiskInfo', name: 'CrystalDiskInfo', category: 'System Utilities', description: 'HDD/SSD health and SMART monitoring tool' },
+  { id: 'ElectronicArts.EADesktop', name: 'EA app', category: 'Gaming & Launchers', description: 'Electronic Arts desktop game launcher' },
+  { id: 'EpicGames.EpicGamesLauncher', name: 'Epic Games Launcher', category: 'Gaming & Launchers', description: 'Epic Games client and store' },
+  { id: 'Foxit.FoxitReader', name: 'Foxit Reader', category: 'Media & Creation', description: 'Fast, feature-rich PDF reader and editor' },
+  { id: 'voidtools.Everything', name: 'Everything', category: 'System Utilities', description: 'Instant desktop search engine for Windows filenames' },
+  { id: 'Fastfetch-cli.Fastfetch', name: 'FastFetch', category: 'System Utilities', description: 'Blazing fast system information tool' },
+  { id: 'Mozilla.Firefox', name: 'Firefox', category: 'Browsers & Internet', description: 'Fast, private, and customizable web browser' },
+  { id: 'Git.Git', name: 'Git', category: 'Development & AI', description: 'Distributed version control system' },
+  { id: 'GitHub.GitHubDesktop', name: 'GitHub Desktop', category: 'Development & AI', description: 'Official graphical client for GitHub' },
+  { id: 'Axosoft.GitKraken', name: 'GitKraken', category: 'Development & AI', description: 'Git GUI with GitLens and workspaces' },
+  { id: 'GOG.Galaxy', name: 'GOG Galaxy', category: 'Gaming & Launchers', description: 'All-in-one game launcher and store client' },
+  { id: 'Google.Chrome', name: 'Google Chrome', category: 'Browsers & Internet', description: 'Fast and secure web browser by Google' },
+  { id: 'Google.AntigravityIDE', name: 'AntigravityIDE', category: 'Development & AI', description: 'Advanced IDE and development environment' },
+  { id: 'HandBrake.HandBrake', name: 'HandBrake', category: 'Media & Creation', description: 'Open-source video transcoder' },
+  { id: 'HandBrake.HandBrakeCLI', name: 'HandBrakeCLI', category: 'Media & Creation', description: 'Command line interface for HandBrake' },
+  { id: 'REALiX.HWiNFO', name: 'HWiNFO', category: 'System Utilities', description: 'Hardware analysis, monitoring and reporting tool' },
+  { id: 'ElementLabs.LMStudio', name: 'LM Studio', category: 'Development & AI', description: 'Discover, download, and run local LLMs' },
+  { id: 'MediaArea.MediaInfo.GUI', name: 'MediaInfo', category: 'Media & Creation', description: 'Unified display of technical and tag data for audio/video' },
+  { id: 'MoritzBunkus.MKVToolNix', name: 'MKVToolNix', category: 'Media & Creation', description: 'Tools to create, alter and inspect Matroska files' },
+  { id: 'clsid2.mpc-hc', name: 'MPC-HC', category: 'Media & Creation', description: 'Lightweight media player for Windows' },
+  { id: 'Notepad++.Notepad++', name: 'Notepad++', category: 'Media & Creation', description: 'Source code and text editor' },
+  { id: 'Nlitesoft.NTLite', name: 'NTLite', category: 'System Utilities', description: 'Windows configuration and slipstream tool' },
+  { id: 'Ollama.Ollama', name: 'Ollama', category: 'Development & AI', description: 'Get up and running with large language models locally' },
+  { id: 'Microsoft.PowerShell', name: 'PowerShell', category: 'Development & AI', description: 'Cross-platform task automation and configuration tool' },
+  { id: 'Microsoft.PowerToys', name: 'PowerToys', category: 'System Utilities', description: 'Windows system utilities for power users' },
+  { id: 'qBittorrent.qBittorrent', name: 'qBittorrent', category: 'Browsers & Internet', description: 'Free and reliable P2P Bittorrent client' },
+  { id: 'Valve.Steam', name: 'Steam', category: 'Gaming & Launchers', description: 'Ultimate online game platform and storefront' },
+  { id: 'Nikse.SubtitleEdit', name: 'SubtitleEdit', category: 'Media & Creation', description: 'Subtitle editor with audio visualizer' },
+  { id: 'Ubisoft.Connect', name: 'Ubisoft Connect', category: 'Gaming & Launchers', description: 'Ubisoft game ecosystem and launcher' },
+  { id: 'UnslothAI.Unsloth', name: 'Unsloth', category: 'Development & AI', description: 'Accelerated LLM fine-tuning environment' },
+  { id: 'Microsoft.VisualStudioCode', name: 'VSCode', category: 'Development & AI', description: 'Code editor redefined and optimized for building modern apps' },
+  { id: 'WinSCP.WinSCP', name: 'WinSCP', category: 'Browsers & Internet', description: 'Free SFTP, SCP, S3 and FTP client for Windows' },
+  { id: '9NBLGGH30XJ3', name: 'Xbox Accessories', source: 'msstore', category: 'System Utilities', description: 'Configure Xbox Wireless Controller and accessories' }
+];
+
+export const MOCK_SCANNED_UPDATES: UpdatePackageItem[] = [
+  { id: 'Microsoft.VisualStudioCode', name: 'VSCode', version: '1.95.3', available: '1.97.2', source: 'winget', checked: true, status: 'Ready' },
+  { id: 'Git.Git', name: 'Git', version: '2.44.0', available: '2.48.1', source: 'winget', checked: true, status: 'Ready' },
+  { id: 'Mozilla.Firefox', name: 'Firefox', version: '133.0', available: '135.0.1', source: 'winget', checked: true, status: 'Ready' },
+  { id: 'Microsoft.PowerToys', name: 'PowerToys', version: '0.86.0', available: '0.88.0', source: 'winget', checked: true, status: 'Ready' },
+  { id: '7zip.7zip', name: '7-Zip', version: '23.01', available: '24.09', source: 'winget', checked: true, status: 'Ready' },
+  { id: 'Notepad++.Notepad++', name: 'Notepad++', version: '8.6.9', available: '8.7.5', source: 'winget', checked: true, status: 'Ready' },
+  { id: 'qBittorrent.qBittorrent', name: 'qBittorrent', version: '4.6.5', available: '5.0.3', source: 'winget', checked: true, status: 'Ready' },
+  { id: 'Microsoft.PowerShell', name: 'PowerShell', version: '7.4.4', available: '7.5.0', source: 'winget', checked: true, status: 'Ready' }
+];

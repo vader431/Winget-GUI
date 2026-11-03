@@ -1,0 +1,8 @@
+{
+  "name": "Winget Package Installer GUI",
+  "description": "Interactive Windows Package Manager (winget) web GUI for batch software installation, update scanning, catalog management, and PowerShell script automation.",
+  "permissions": [],
+  "capabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

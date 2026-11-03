@@ -1,0 +1,46 @@
+export type PackageSource = 'winget' | 'msstore' | string;
+
+export type PackageCategory = 
+  | 'All'
+  | 'Development & AI'
+  | 'Browsers & Internet'
+  | 'System Utilities'
+  | 'Media & Creation'
+  | 'Gaming & Launchers'
+  | 'AI Assistants';
+
+export interface PackageItem {
+  id: string;
+  name: string;
+  source?: PackageSource;
+  category?: PackageCategory;
+  description?: string;
+  version?: string;
+  checked?: boolean;
+  status?: 'Ready' | 'Queued' | 'Installing' | 'Updating' | 'Done' | 'Failed' | 'Skipped';
+}
+
+export interface UpdatePackageItem {
+  id: string;
+  name: string;
+  version: string;
+  available: string;
+  source: PackageSource;
+  checked?: boolean;
+  status?: 'Ready' | 'Queued' | 'Updating' | 'Done' | 'Failed' | 'Skipped';
+}
+
+export interface LogEntry {
+  id: string;
+  timestamp: string;
+  level: 'INFO' | 'SUCCESS' | 'WARNING' | 'ERROR' | 'DRYRUN';
+  message: string;
+  details?: string[];
+}
+
+export interface InstallOptions {
+  silent: boolean;
+  acceptAgreements: boolean;
+  dryRun: boolean;
+  simulationDelayMs: number;
+}
