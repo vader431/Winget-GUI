@@ -43,6 +43,89 @@ async function checkWingetAvailable(): Promise<{ available: boolean; version: st
   });
 }
 
+// Diagnose common winget exit codes
+function diagnoseWingetExitCode(code: number | null): { diagnosis: string; tips: string[] } {
+  if (code === null || code === 0) {
+    return { diagnosis: 'Success', tips: [] };
+  }
+
+  const unsigned = code >>> 0;
+  const hex = `0x${unsigned.toString(16).toUpperCase()}`;
+
+  switch (unsigned) {
+    case 2316632137: // 0x8A150049
+      return {
+        diagnosis: `Installer Execution Failed (${hex} / APPINSTALLER_CLI_ERROR_MSI_INSTALL_FAILED). The underlying installer returned an error.`,
+        tips: [
+          'If updating Epic Games Launcher or similar: Close the app completely from your Windows System Tray or Task Manager.',
+          'Ensure PowerShell / your terminal was started with "Run as Administrator".',
+          'Enable "--force" in Settings and retry the upgrade.',
+        ],
+      };
+
+    case 2316632151: // 0x8A150057
+      return {
+        diagnosis: `Portable Package Uninstall Failed (${hex} / APPINSTALLER_CLI_ERROR_PORTABLE_UNINSTALL_FAILED). Winget could not remove or overwrite existing portable binaries.`,
+        tips: [
+          'The portable binary (e.g. ffmpeg.exe) is in use or locked by another process (yt-dlp, browser, media player, terminal). Close any processes using ffmpeg.',
+          'Enable "--force" in Settings to force winget to overwrite locked portable links.',
+          'If needed, manually clear old folder in %LOCALAPPDATA%\\Microsoft\\WinGet\\Packages\\yt-dlp.FFmpeg_*',
+        ],
+      };
+
+    case 2316632099: // 0x8A150023
+      return {
+        diagnosis: `Application Currently Running (${hex} / APPINSTALLER_CLI_ERROR_INSTALL_PACKAGE_IN_USE).`,
+        tips: [
+          'Close the application from the Windows taskbar or Task Manager before installing/updating.',
+        ],
+      };
+
+    case 2316632107: // 0x8A15002B
+      return {
+        diagnosis: `Installer Hash Mismatch (${hex} / APPINSTALLER_CLI_ERROR_HASH_MISMATCH).`,
+        tips: [
+          'The publisher updated the download package before the winget manifest was refreshed.',
+          'Enable "--force" in Settings to bypass the hash validation check.',
+        ],
+      };
+
+    case 2316632084: // 0x8A150014
+      return {
+        diagnosis: `No Applicable Update Found (${hex} / APPINSTALLER_CLI_ERROR_UPDATE_NOT_APPLICABLE).`,
+        tips: [
+          'The package on the machine is already at the latest compatible version.',
+        ],
+      };
+
+    case 2316632086: // 0x8A150016
+      return {
+        diagnosis: `Agreements Not Accepted (${hex} / APPINSTALLER_CLI_ERROR_AGREEMENTS_NOT_ACCEPTED).`,
+        tips: [
+          'Ensure "Auto-Accept Package & Source Agreements" is enabled in Settings.',
+        ],
+      };
+
+    case 1603:
+      return {
+        diagnosis: `Windows Installer Fatal Error (1603 / ERROR_INSTALL_FAILURE).`,
+        tips: [
+          'Close all running instances of the application.',
+          'Run terminal as Administrator.',
+        ],
+      };
+
+    default:
+      return {
+        diagnosis: `Process exited with code ${code} (${hex}).`,
+        tips: [
+          'Check the real standard error lines above for specific installer messages.',
+          'Enable "--force" in Settings or ensure terminal is running as Administrator.',
+        ],
+      };
+  }
+}
+
 // 1. System Status Endpoint
 app.get('/api/system/status', async (req: Request, res: Response) => {
   const isWindows = process.platform === 'win32';
@@ -135,7 +218,7 @@ app.get('/api/winget/scan', async (req: Request, res: Response) => {
   }
 
   try {
-    const proc = spawn('winget', ['upgrade', '--accept-source-agreements'], {
+    const proc = spawn('winget', ['upgrade', '--accept-source-agreements', '--include-unknown'], {
       shell: true,
     });
 
@@ -179,7 +262,7 @@ app.get('/api/winget/scan', async (req: Request, res: Response) => {
 
 // 4. Live Streaming Install Endpoint (SSE)
 app.get('/api/winget/stream/install', async (req: Request, res: Response) => {
-  const { id, source, silent, acceptAgreements } = req.query as Record<string, string>;
+  const { id, source, silent, acceptAgreements, force, includeUnknown } = req.query as Record<string, string>;
 
   if (!id) {
     res.status(400).send('Missing package id');
@@ -222,6 +305,12 @@ app.get('/api/winget/stream/install', async (req: Request, res: Response) => {
   }
   if (acceptAgreements !== 'false') {
     args.push('--accept-package-agreements', '--accept-source-agreements');
+  }
+  if (force === 'true') {
+    args.push('--force');
+  }
+  if (includeUnknown === 'true') {
+    args.push('--include-unknown');
   }
   if (source && source !== 'winget') {
     args.push('--source', source);
@@ -276,12 +365,14 @@ app.get('/api/winget/stream/install', async (req: Request, res: Response) => {
         });
         sendEvent({ type: 'exit', code: 0, success: true });
       } else {
+        const { diagnosis, tips } = diagnoseWingetExitCode(code);
         sendEvent({
           type: 'log',
           level: 'ERROR',
-          line: `Installation of ${id} failed with exit code ${code}.`,
+          line: `Installation of ${id} failed with exit code ${code} (${diagnosis})`,
+          details: tips,
         });
-        sendEvent({ type: 'exit', code, success: false });
+        sendEvent({ type: 'exit', code, success: false, details: tips });
       }
       res.end();
     });
@@ -307,7 +398,7 @@ app.get('/api/winget/stream/install', async (req: Request, res: Response) => {
 
 // 5. Live Streaming Upgrade Endpoint (SSE)
 app.get('/api/winget/stream/upgrade', async (req: Request, res: Response) => {
-  const { id, source, silent, acceptAgreements } = req.query as Record<string, string>;
+  const { id, source, silent, acceptAgreements, force, includeUnknown } = req.query as Record<string, string>;
 
   if (!id) {
     res.status(400).send('Missing package id');
@@ -345,6 +436,12 @@ app.get('/api/winget/stream/upgrade', async (req: Request, res: Response) => {
   }
   if (acceptAgreements !== 'false') {
     args.push('--accept-package-agreements', '--accept-source-agreements');
+  }
+  if (force === 'true') {
+    args.push('--force');
+  }
+  if (includeUnknown === 'true') {
+    args.push('--include-unknown');
   }
   if (source && source !== 'winget') {
     args.push('--source', source);
@@ -388,12 +485,14 @@ app.get('/api/winget/stream/upgrade', async (req: Request, res: Response) => {
         });
         sendEvent({ type: 'exit', code: 0, success: true });
       } else {
+        const { diagnosis, tips } = diagnoseWingetExitCode(code);
         sendEvent({
           type: 'log',
           level: 'ERROR',
-          line: `Upgrade of ${id} failed with exit code ${code}.`,
+          line: `Upgrade of ${id} failed with exit code ${code} (${diagnosis})`,
+          details: tips,
         });
-        sendEvent({ type: 'exit', code, success: false });
+        sendEvent({ type: 'exit', code, success: false, details: tips });
       }
       res.end();
     });

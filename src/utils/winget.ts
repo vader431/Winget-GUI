@@ -8,6 +8,12 @@ export function getWingetInstallCommand(pkg: PackageItem, options: InstallOption
   if (options.acceptAgreements) {
     parts.push('--accept-package-agreements', '--accept-source-agreements');
   }
+  if (options.force) {
+    parts.push('--force');
+  }
+  if (options.includeUnknown) {
+    parts.push('--include-unknown');
+  }
   if (pkg.source && pkg.source !== 'winget') {
     parts.push('--source', pkg.source);
   }
@@ -21,6 +27,12 @@ export function getWingetUpgradeCommand(pkg: UpdatePackageItem, options: Install
   }
   if (options.acceptAgreements) {
     parts.push('--accept-package-agreements', '--accept-source-agreements');
+  }
+  if (options.force) {
+    parts.push('--force');
+  }
+  if (options.includeUnknown) {
+    parts.push('--include-unknown');
   }
   if (pkg.source && pkg.source !== 'winget') {
     parts.push('--source', pkg.source);
@@ -43,6 +55,8 @@ export function generatePowerShellScript(packages: PackageItem[], options: Insta
 
   const silentFlag = options.silent ? ", '--silent'" : '';
   const agreeFlags = options.acceptAgreements ? ", '--accept-package-agreements', '--accept-source-agreements'" : '';
+  const forceFlag = options.force ? ", '--force'" : '';
+  const includeUnknownFlag = options.includeUnknown ? ", '--include-unknown'" : '';
 
   return [
     '# ============================================================',
@@ -77,7 +91,7 @@ export function generatePowerShellScript(packages: PackageItem[], options: Insta
     '    $pkg = $config.packages[$i]',
     '    $num = $i + 1',
     '    Write-Host "[$num/$total] Installing $($pkg.name) ($($pkg.id))..." -ForegroundColor Cyan',
-    `    $args = @('install', '--id', $pkg.id${silentFlag}${agreeFlags})`,
+    `    $args = @('install', '--id', $pkg.id${silentFlag}${agreeFlags}${forceFlag}${includeUnknownFlag})`,
     "    if ($pkg.PSObject.Properties.Name -contains 'source' -and $pkg.source -and $pkg.source -ne 'winget') {",
     "        $args += @('--source', $pkg.source)",
     '    }',
@@ -111,10 +125,10 @@ export async function executeLiveWingetStream(
   type: 'install' | 'upgrade',
   pkg: { id: string; name: string; source?: string },
   options: InstallOptions,
-  onLog: (line: string, level: 'INFO' | 'SUCCESS' | 'WARNING' | 'ERROR') => void,
+  onLog: (line: string, level: 'INFO' | 'SUCCESS' | 'WARNING' | 'ERROR', details?: string[]) => void,
   abortSignal?: AbortSignal
-): Promise<{ success: boolean; exitCode: number }> {
-  return new Promise((resolve, reject) => {
+): Promise<{ success: boolean; exitCode: number; errorDetails?: string[] }> {
+  return new Promise((resolve) => {
     const url = new URL(
       type === 'install' ? '/api/winget/stream/install' : '/api/winget/stream/upgrade',
       window.location.origin
@@ -123,6 +137,8 @@ export async function executeLiveWingetStream(
     if (pkg.source) url.searchParams.set('source', pkg.source);
     url.searchParams.set('silent', options.silent ? 'true' : 'false');
     url.searchParams.set('acceptAgreements', options.acceptAgreements ? 'true' : 'false');
+    url.searchParams.set('force', options.force ? 'true' : 'false');
+    url.searchParams.set('includeUnknown', options.includeUnknown ? 'true' : 'false');
 
     const eventSource = new EventSource(url.toString());
 
@@ -138,19 +154,23 @@ export async function executeLiveWingetStream(
       try {
         const data = JSON.parse(event.data);
         if (data.type === 'log') {
-          onLog(data.line, data.level || 'INFO');
+          onLog(data.line, data.level || 'INFO', data.details);
         } else if (data.type === 'exit') {
           eventSource.close();
-          resolve({ success: data.success ?? (data.code === 0), exitCode: data.code ?? 0 });
+          resolve({
+            success: data.success ?? (data.code === 0),
+            exitCode: data.code ?? 0,
+            errorDetails: data.details,
+          });
         }
-      } catch (err) {
+      } catch {
         onLog(event.data, 'INFO');
       }
     };
 
-    eventSource.onerror = (err) => {
+    eventSource.onerror = () => {
       eventSource.close();
-      onLog(`Connection closed or server error while running ${pkg.name}.`, 'WARNING');
+      onLog(`Stream connection closed for ${pkg.name}.`, 'WARNING');
       resolve({ success: false, exitCode: 1 });
     };
   });

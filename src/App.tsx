@@ -2,6 +2,7 @@ import React, { useState, useRef, useEffect } from 'react';
 import { PackageItem, UpdatePackageItem, LogEntry, InstallOptions, SystemStatus } from './types';
 import { INITIAL_PACKAGES } from './data/packages';
 import { executeLiveWingetStream } from './utils/winget';
+import { translateWingetExitCode } from './utils/wingetErrorCodes';
 import { Header } from './components/Header';
 import { InstallTab } from './components/InstallTab';
 import { UpdatesTab } from './components/UpdatesTab';
@@ -11,14 +12,40 @@ import { ScriptPreviewModal } from './components/ScriptPreviewModal';
 import { OptionsModal } from './components/OptionsModal';
 import { PackageCheck, Layers } from 'lucide-react';
 
+const STORAGE_KEY = 'winget_gui_package_list_v1';
+
 export function App() {
-  const [packages, setPackages] = useState<PackageItem[]>(() =>
-    INITIAL_PACKAGES.map((pkg) => ({
+  const [packages, setPackages] = useState<PackageItem[]>(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          return parsed.map((pkg: PackageItem) => ({
+            ...pkg,
+            status: 'Ready',
+          }));
+        }
+      }
+    } catch (e) {
+      console.warn('Failed to restore packages from localStorage:', e);
+    }
+
+    return INITIAL_PACKAGES.map((pkg) => ({
       ...pkg,
       checked: true,
       status: 'Ready',
-    }))
-  );
+    }));
+  });
+
+  // Automatically save packages to localStorage whenever modified (added, removed, toggled)
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(packages));
+    } catch (e) {
+      console.warn('Failed to save packages to localStorage:', e);
+    }
+  }, [packages]);
 
   const [updates, setUpdates] = useState<UpdatePackageItem[]>([]);
   const [activeTab, setActiveTab] = useState<'install' | 'updates'>('install');
@@ -36,6 +63,8 @@ export function App() {
   const [options, setOptions] = useState<InstallOptions>({
     silent: true,
     acceptAgreements: true,
+    force: true,
+    includeUnknown: true,
   });
 
   const [isBusy, setIsBusy] = useState(false);
@@ -155,6 +184,19 @@ export function App() {
     addLog('Reset all status indicators to Ready.', 'INFO');
   };
 
+  const handleRestoreDefaultCatalog = () => {
+    const defaults = INITIAL_PACKAGES.map((pkg) => ({
+      ...pkg,
+      checked: true,
+      status: 'Ready' as const,
+    }));
+    setPackages(defaults);
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(defaults));
+    } catch {}
+    addLog(`Restored default catalog with ${defaults.length} packages.`, 'INFO');
+  };
+
   const handleCancelOperation = () => {
     if (abortControllerRef.current) {
       abortControllerRef.current.abort();
@@ -230,10 +272,15 @@ export function App() {
         addLog(`[SUCCESS] ${currentPkg.name} completed successfully.`, 'SUCCESS');
       } else {
         failed++;
+        const errorInfo = translateWingetExitCode(result.exitCode);
         setPackages((prev) =>
           prev.map((p) => (p.id === currentPkg.id ? { ...p, status: 'Failed' } : p))
         );
-        addLog(`[FAILED] ${currentPkg.name} finished with exit code ${result.exitCode}.`, 'ERROR');
+        addLog(
+          `[FAILED] ${currentPkg.name} finished with exit code ${result.exitCode} (${errorInfo.hex}): ${errorInfo.title}`,
+          'ERROR',
+          [errorInfo.description, ...errorInfo.remediation]
+        );
       }
 
       setCompletedOperations(i + 1);
@@ -355,10 +402,15 @@ export function App() {
         addLog(`[SUCCESS] ${currentPkg.name} upgraded successfully.`, 'SUCCESS');
       } else {
         failed++;
+        const errorInfo = translateWingetExitCode(result.exitCode);
         setUpdates((prev) =>
           prev.map((u) => (u.id === currentPkg.id ? { ...u, status: 'Failed' } : u))
         );
-        addLog(`[FAILED] Upgrade for ${currentPkg.name} finished with exit code ${result.exitCode}.`, 'ERROR');
+        addLog(
+          `[FAILED] Upgrade for ${currentPkg.name} finished with exit code ${result.exitCode} (${errorInfo.hex}): ${errorInfo.title}`,
+          'ERROR',
+          [errorInfo.description, ...errorInfo.remediation]
+        );
       }
 
       setCompletedOperations(i + 1);
@@ -543,6 +595,7 @@ export function App() {
         options={options}
         setOptions={setOptions}
         systemStatus={systemStatus}
+        onRestoreDefaultCatalog={handleRestoreDefaultCatalog}
       />
     </div>
   );

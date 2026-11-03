@@ -41,6 +41,8 @@ export interface LogEntry {
 export interface InstallOptions {
   silent: boolean;
   acceptAgreements: boolean;
+  force: boolean;
+  includeUnknown: boolean;
 }
 
 export interface SystemStatus {
