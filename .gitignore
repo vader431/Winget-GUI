@@ -29,5 +29,10 @@ $RECYCLE.BIN/
 *.userosscache
 *.sln.docstates
 
+# Build & Dependencies
+node_modules/
+dist/
+src-tauri/target/
+
 # Antigravity / Gemini cache & runtime
 .gemini/
