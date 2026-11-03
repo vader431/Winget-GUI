@@ -1,0 +1,154 @@
+{
+  "packages": [
+    {
+      "id": "7zip.7zip",
+      "name": "7-Zip"
+    },
+    {
+      "id": "Anthropic.Claude",
+      "name": "Claude"
+    },
+    {
+      "id": "Blizzard.BattleNet",
+      "name": "Battle.net"
+    },
+    {
+      "id": "9PLM9XGG6VKS",
+      "name": "ChatGPT",
+      "source": "msstore"
+    },
+    {
+      "id": "CrystalDewWorld.CrystalDiskInfo",
+      "name": "CrystalDiskInfo"
+    },
+    {
+      "id": "ElectronicArts.EADesktop",
+      "name": "EA app"
+    },
+    {
+      "id": "EpicGames.EpicGamesLauncher",
+      "name": "Epic Games Launcher"
+    },
+    {
+      "id": "Foxit.FoxitReader",
+      "name": "Foxit Reader"
+    },
+    {
+      "id": "voidtools.Everything",
+      "name": "Everything"
+    },
+    {
+      "id": "Fastfetch-cli.Fastfetch",
+      "name": "FastFetch"
+    },
+    {
+      "id": "Mozilla.Firefox",
+      "name": "Firefox"
+    },
+    {
+      "id": "Git.Git",
+      "name": "Git"
+    },
+    {
+      "id": "GitHub.GitHubDesktop",
+      "name": "GitHub Desktop"
+    },
+    {
+      "id": "Axosoft.GitKraken",
+      "name": "GitKraken"
+    },
+    {
+      "id": "GOG.Galaxy",
+      "name": "GOG Galaxy"
+    },
+    {
+      "id": "Google.Chrome",
+      "name": "Google Chrome"
+    },
+    {
+      "id": "Google.AntigravityIDE",
+      "name": "AntigravityIDE"
+    },
+    {
+      "id": "HandBrake.HandBrake",
+      "name": "HandBrake"
+    },
+    {
+      "id": "HandBrake.HandBrakeCLI",
+      "name": "HandBrakeCLI"
+    },
+    {
+      "id": "REALiX.HWiNFO",
+      "name": "HWiNFO"
+    },
+    {
+      "id": "ElementLabs.LMStudio",
+      "name": "LM Studio"
+    },
+    {
+      "id": "MediaArea.MediaInfo.GUI",
+      "name": "MediaInfo"
+    },
+    {
+      "id": "MoritzBunkus.MKVToolNix",
+      "name": "MKVToolNix"
+    },
+    {
+      "id": "clsid2.mpc-hc",
+      "name": "MPC-HC"
+    },
+    {
+      "id": "Notepad++.Notepad++",
+      "name": "Notepad++"
+    },
+    {
+      "id": "Nlitesoft.NTLite",
+      "name": "NTLite"
+    },
+    {
+      "id": "Ollama.Ollama",
+      "name": "Ollama"
+    },
+    {
+      "id": "Microsoft.PowerShell",
+      "name": "PowerShell"
+    },
+    {
+      "id": "Microsoft.PowerToys",
+      "name": "PowerToys"
+    },
+    {
+      "id": "qBittorrent.qBittorrent",
+      "name": "qBittorrent"
+    },
+    {
+      "id": "Valve.Steam",
+      "name": "Steam"
+    },
+    {
+      "id": "Nikse.SubtitleEdit",
+      "name": "SubtitleEdit"
+    },
+    {
+      "id": "Ubisoft.Connect",
+      "name": "Ubisoft Connect"
+    },
+    {
+      "id": "UnslothAI.Unsloth",
+      "name": "Unsloth"
+    },
+    {
+      "id": "Microsoft.VisualStudioCode",
+      "name": "VSCode"
+    },
+    {
+      "id": "WinSCP.WinSCP",
+      "name": "WinSCP"
+    },
+    {
+      "id": "9NBLGGH30XJ3",
+      "name": "Xbox Accessories",
+      "source": "msstore"
+    }
+  ]
+}

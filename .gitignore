@@ -1,0 +1,33 @@
+# PowerShell / Temporary Logs & Output
+*.log
+*.tmp
+temp_winget_*.log
+transcripts/
+
+# Testing & Pester Artifacts
+TestResults.xml
+TestResults/
+*.clover.xml
+*.opencover.xml
+
+# Local User Overrides & Scratch
+packages.local.json
+scratch/
+
+# Operating System Files
+Thumbs.db
+ehthumbs.db
+desktop.ini
+$RECYCLE.BIN/
+.DS_Store
+
+# IDEs and Editors
+.vscode/
+.idea/
+*.suo
+*.user
+*.userosscache
+*.sln.docstates
+
+# Antigravity / Gemini cache & runtime
+.gemini/
