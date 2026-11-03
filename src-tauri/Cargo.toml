@@ -7,6 +7,10 @@ license = "MIT"
 repository = "https://github.com/vader431/Winget-GUI"
 edition = "2021"
 
+[lib]
+name = "winget_gui_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 
