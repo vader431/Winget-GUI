@@ -33,7 +33,7 @@ export interface UpdatePackageItem {
 export interface LogEntry {
   id: string;
   timestamp: string;
-  level: 'INFO' | 'SUCCESS' | 'WARNING' | 'ERROR' | 'DRYRUN';
+  level: 'INFO' | 'SUCCESS' | 'WARNING' | 'ERROR';
   message: string;
   details?: string[];
 }
@@ -41,6 +41,13 @@ export interface LogEntry {
 export interface InstallOptions {
   silent: boolean;
   acceptAgreements: boolean;
-  dryRun: boolean;
-  simulationDelayMs: number;
+}
+
+export interface SystemStatus {
+  platform: string;
+  isWindows: boolean;
+  wingetAvailable: boolean;
+  wingetVersion: string | null;
+  nodeVersion: string;
+  host: string;
 }

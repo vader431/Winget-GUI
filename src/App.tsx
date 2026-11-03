@@ -1,7 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { PackageItem, UpdatePackageItem, LogEntry, InstallOptions } from './types';
-import { INITIAL_PACKAGES, MOCK_SCANNED_UPDATES } from './data/packages';
-import { generateSimulationLogs } from './utils/winget';
+import { PackageItem, UpdatePackageItem, LogEntry, InstallOptions, SystemStatus } from './types';
+import { INITIAL_PACKAGES } from './data/packages';
+import { executeLiveWingetStream } from './utils/winget';
 import { Header } from './components/Header';
 import { InstallTab } from './components/InstallTab';
 import { UpdatesTab } from './components/UpdatesTab';
@@ -9,7 +9,7 @@ import { LogViewer } from './components/LogViewer';
 import { ProgressSection } from './components/ProgressSection';
 import { ScriptPreviewModal } from './components/ScriptPreviewModal';
 import { OptionsModal } from './components/OptionsModal';
-import { PackageCheck, Layers, Sparkles } from 'lucide-react';
+import { PackageCheck, Layers } from 'lucide-react';
 
 export function App() {
   const [packages, setPackages] = useState<PackageItem[]>(() =>
@@ -22,21 +22,20 @@ export function App() {
 
   const [updates, setUpdates] = useState<UpdatePackageItem[]>([]);
   const [activeTab, setActiveTab] = useState<'install' | 'updates'>('install');
+  const [systemStatus, setSystemStatus] = useState<SystemStatus | null>(null);
 
   const [logs, setLogs] = useState<LogEntry[]>([
     {
       id: 'init-1',
       timestamp: new Date().toLocaleTimeString('en-US', { hour12: false }),
       level: 'INFO',
-      message: 'Winget Package Installer GUI initialized. 37 packages loaded from catalog.',
+      message: 'Winget Package Installer GUI initialized for live system execution.',
     },
   ]);
 
   const [options, setOptions] = useState<InstallOptions>({
     silent: true,
     acceptAgreements: true,
-    dryRun: false,
-    simulationDelayMs: 1200,
   });
 
   const [isBusy, setIsBusy] = useState(false);
@@ -49,7 +48,7 @@ export function App() {
   const [showScriptPreview, setShowScriptPreview] = useState(false);
   const [showOptions, setShowOptions] = useState(false);
 
-  const abortControllerRef = useRef<boolean>(false);
+  const abortControllerRef = useRef<AbortController | null>(null);
 
   const addLog = (message: string, level: LogEntry['level'] = 'INFO', details?: string[]) => {
     const timestamp = new Date().toLocaleTimeString('en-US', { hour12: false });
@@ -64,6 +63,33 @@ export function App() {
       },
     ]);
   };
+
+  // Fetch real system status on mount
+  useEffect(() => {
+    fetch('/api/system/status')
+      .then((res) => res.json())
+      .then((status: SystemStatus) => {
+        setSystemStatus(status);
+        if (status.wingetAvailable) {
+          addLog(
+            `Live system connected: Windows Package Manager (${status.wingetVersion || 'active'}) detected on PATH.`,
+            'SUCCESS'
+          );
+        } else {
+          addLog(
+            `Host platform is '${status.platform}'. Windows Package Manager (winget) is not installed on this host environment.`,
+            'WARNING',
+            [
+              'If running locally on Windows: ensure winget is installed and on your PATH.',
+              'You can run batch installations directly on Windows using the "View Script" button.',
+            ]
+          );
+        }
+      })
+      .catch((err) => {
+        addLog(`Could not query host system status: ${err.message}`, 'WARNING');
+      });
+  }, []);
 
   const handleTabChange = (tab: 'install' | 'updates') => {
     setActiveTab(tab);
@@ -130,14 +156,17 @@ export function App() {
   };
 
   const handleCancelOperation = () => {
-    abortControllerRef.current = true;
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort();
+    }
+    fetch('/api/winget/cancel', { method: 'POST' }).catch(() => {});
     setIsBusy(false);
     setCurrentTaskText('Current task: cancelled');
     setStatusText('Task cancelled by user.');
-    addLog('Operation cancelled by user.', 'WARNING');
+    addLog('Active installation cancelled by user.', 'WARNING');
   };
 
-  // Run Batch Install
+  // Run Real Live Batch Install
   const handleStartInstall = async () => {
     const selected = packages.filter((p) => p.checked);
     if (selected.length === 0) {
@@ -146,12 +175,14 @@ export function App() {
       return;
     }
 
-    abortControllerRef.current = false;
+    const abortController = new AbortController();
+    abortControllerRef.current = abortController;
+
     setIsBusy(true);
     setCompletedOperations(0);
     setTotalOperations(selected.length);
-    setCurrentTaskText('Current task: initializing');
-    addLog(`Starting batch install for ${selected.length} package(s)...`, 'INFO');
+    setCurrentTaskText('Current task: initializing live execution');
+    addLog(`Starting live installation for ${selected.length} package(s)...`, 'INFO');
 
     // Update statuses in list
     setPackages((prev) =>
@@ -161,11 +192,11 @@ export function App() {
       }))
     );
 
-    let completed = 0;
+    let succeeded = 0;
     let failed = 0;
 
     for (let i = 0; i < selected.length; i++) {
-      if (abortControllerRef.current) break;
+      if (abortController.signal.aborted) break;
 
       const currentPkg = selected[i];
       const taskNum = i + 1;
@@ -178,56 +209,90 @@ export function App() {
 
       setCurrentTaskText(`Current task: ${taskNum} of ${total} - ${currentPkg.name}`);
       setStatusText(`Installing ${taskNum} of ${total}: ${currentPkg.name}...`);
-      addLog(`[${taskNum}/${total}] Installing ${currentPkg.name} (${currentPkg.id})...`, 'INFO');
+      addLog(`[${taskNum}/${total}] Launching winget for ${currentPkg.name} (${currentPkg.id})...`, 'INFO');
 
-      // Simulation delay & output logs
-      const simLogs = generateSimulationLogs(currentPkg, 'install');
-      await new Promise((resolve) => setTimeout(resolve, options.simulationDelayMs / 2));
-
-      if (abortControllerRef.current) break;
-
-      addLog(`[${currentPkg.name}] Validating manifest and signature...`, 'INFO', simLogs.slice(0, 3));
-      await new Promise((resolve) => setTimeout(resolve, options.simulationDelayMs / 2));
-
-      if (abortControllerRef.current) break;
-
-      // Finish current package
-      completed++;
-      setCompletedOperations(completed);
-      setPackages((prev) =>
-        prev.map((p) => (p.id === currentPkg.id ? { ...p, status: 'Done' } : p))
+      // Live streaming execution from actual system
+      const result = await executeLiveWingetStream(
+        'install',
+        currentPkg,
+        options,
+        (line, level) => addLog(line, level),
+        abortController.signal
       );
-      addLog(`[SUCCESS] ${currentPkg.name} installed successfully.`, 'SUCCESS', simLogs.slice(3));
+
+      if (abortController.signal.aborted) break;
+
+      if (result.success) {
+        succeeded++;
+        setPackages((prev) =>
+          prev.map((p) => (p.id === currentPkg.id ? { ...p, status: 'Done' } : p))
+        );
+        addLog(`[SUCCESS] ${currentPkg.name} completed successfully.`, 'SUCCESS');
+      } else {
+        failed++;
+        setPackages((prev) =>
+          prev.map((p) => (p.id === currentPkg.id ? { ...p, status: 'Failed' } : p))
+        );
+        addLog(`[FAILED] ${currentPkg.name} finished with exit code ${result.exitCode}.`, 'ERROR');
+      }
+
+      setCompletedOperations(i + 1);
     }
 
     setIsBusy(false);
-    if (!abortControllerRef.current) {
+    abortControllerRef.current = null;
+
+    if (!abortController.signal.aborted) {
       setCurrentTaskText('Current task: done');
-      setStatusText(`All selected tasks finished (${completed} succeeded).`);
-      addLog(`Batch installation completed: ${completed} succeeded, ${failed} failed.`, 'SUCCESS');
+      setStatusText(`Finished: ${succeeded} succeeded, ${failed} failed.`);
+      addLog(`Batch execution finished: ${succeeded} succeeded, ${failed} failed out of ${selected.length} total.`, succeeded > 0 && failed === 0 ? 'SUCCESS' : 'INFO');
     }
   };
 
-  // Run Updates Scan
+  // Run Real Live Updates Scan
   const handleScanUpdates = async () => {
     setIsScanning(true);
-    setCurrentTaskText('Current task: scanning updates');
-    setStatusText('Scanning installed packages for updates...');
-    addLog('Executing `winget upgrade --accept-source-agreements`...', 'INFO');
+    setCurrentTaskText('Current task: querying winget upgrade');
+    setStatusText('Running live scan for updates...');
+    addLog('Executing `winget upgrade --accept-source-agreements` on live host...', 'INFO');
 
-    await new Promise((resolve) => setTimeout(resolve, 1400));
+    try {
+      const res = await fetch('/api/winget/scan');
+      const data = await res.json();
 
-    setUpdates(MOCK_SCANNED_UPDATES.map((u) => ({ ...u, checked: true, status: 'Ready' })));
-    setIsScanning(false);
-    setCurrentTaskText('Current task: idle');
-    setStatusText(`Found ${MOCK_SCANNED_UPDATES.length} updates available.`);
-    addLog(
-      `Scan complete: Found ${MOCK_SCANNED_UPDATES.length} software update(s) in repository.`,
-      'SUCCESS'
-    );
+      setIsScanning(false);
+      setCurrentTaskText('Current task: idle');
+
+      if (!data.wingetAvailable) {
+        setStatusText(data.error || 'Winget is not available on this host.');
+        addLog(data.error || 'Live scan requires Windows Package Manager.', 'WARNING');
+        return;
+      }
+
+      if (data.updates && data.updates.length > 0) {
+        setUpdates(
+          data.updates.map((u: any) => ({
+            ...u,
+            checked: true,
+            status: 'Ready',
+          }))
+        );
+        setStatusText(`Scan complete: ${data.updates.length} update(s) available.`);
+        addLog(`Scan complete: Found ${data.updates.length} available package update(s).`, 'SUCCESS');
+      } else {
+        setUpdates([]);
+        setStatusText('No updates available on this PC.');
+        addLog('Winget reported 0 upgradable packages.', 'INFO');
+      }
+    } catch (err: any) {
+      setIsScanning(false);
+      setCurrentTaskText('Current task: scan error');
+      setStatusText(`Scan failed: ${err.message}`);
+      addLog(`Error querying winget updates: ${err.message}`, 'ERROR');
+    }
   };
 
-  // Run Updates Upgrade
+  // Run Real Live Upgrade Batch
   const handleStartUpdates = async () => {
     const selected = updates.filter((u) => u.checked);
     if (selected.length === 0) {
@@ -236,12 +301,14 @@ export function App() {
       return;
     }
 
-    abortControllerRef.current = false;
+    const abortController = new AbortController();
+    abortControllerRef.current = abortController;
+
     setIsBusy(true);
     setCompletedOperations(0);
     setTotalOperations(selected.length);
-    setCurrentTaskText('Current task: initializing updates');
-    addLog(`Starting upgrade for ${selected.length} package(s)...`, 'INFO');
+    setCurrentTaskText('Current task: initializing live upgrade');
+    addLog(`Starting live upgrade for ${selected.length} package(s)...`, 'INFO');
 
     setUpdates((prev) =>
       prev.map((u) => ({
@@ -250,10 +317,11 @@ export function App() {
       }))
     );
 
-    let completed = 0;
+    let succeeded = 0;
+    let failed = 0;
 
     for (let i = 0; i < selected.length; i++) {
-      if (abortControllerRef.current) break;
+      if (abortController.signal.aborted) break;
 
       const currentPkg = selected[i];
       const taskNum = i + 1;
@@ -264,27 +332,45 @@ export function App() {
       );
 
       setCurrentTaskText(`Current task: ${taskNum} of ${total} - ${currentPkg.name}`);
-      setStatusText(`Updating ${taskNum} of ${total}: ${currentPkg.name} (${currentPkg.available})...`);
-      addLog(`[${taskNum}/${total}] Upgrading ${currentPkg.name} (${currentPkg.version} -> ${currentPkg.available})...`, 'INFO');
+      setStatusText(`Upgrading ${taskNum} of ${total}: ${currentPkg.name}...`);
+      addLog(`[${taskNum}/${total}] Launching winget upgrade for ${currentPkg.name}...`, 'INFO');
 
-      const simLogs = generateSimulationLogs(currentPkg, 'upgrade');
-      await new Promise((resolve) => setTimeout(resolve, options.simulationDelayMs));
-
-      if (abortControllerRef.current) break;
-
-      completed++;
-      setCompletedOperations(completed);
-      setUpdates((prev) =>
-        prev.map((u) => (u.id === currentPkg.id ? { ...u, status: 'Done', version: u.available } : u))
+      const result = await executeLiveWingetStream(
+        'upgrade',
+        currentPkg,
+        options,
+        (line, level) => addLog(line, level),
+        abortController.signal
       );
-      addLog(`[SUCCESS] ${currentPkg.name} upgraded successfully to ${currentPkg.available}.`, 'SUCCESS', simLogs);
+
+      if (abortController.signal.aborted) break;
+
+      if (result.success) {
+        succeeded++;
+        setUpdates((prev) =>
+          prev.map((u) =>
+            u.id === currentPkg.id ? { ...u, status: 'Done', version: u.available } : u
+          )
+        );
+        addLog(`[SUCCESS] ${currentPkg.name} upgraded successfully.`, 'SUCCESS');
+      } else {
+        failed++;
+        setUpdates((prev) =>
+          prev.map((u) => (u.id === currentPkg.id ? { ...u, status: 'Failed' } : u))
+        );
+        addLog(`[FAILED] Upgrade for ${currentPkg.name} finished with exit code ${result.exitCode}.`, 'ERROR');
+      }
+
+      setCompletedOperations(i + 1);
     }
 
     setIsBusy(false);
-    if (!abortControllerRef.current) {
+    abortControllerRef.current = null;
+
+    if (!abortController.signal.aborted) {
       setCurrentTaskText('Current task: done');
-      setStatusText(`All updates finished successfully.`);
-      addLog(`Batch update completed: ${completed} packages updated.`, 'SUCCESS');
+      setStatusText(`Upgrade run finished: ${succeeded} updated, ${failed} failed.`);
+      addLog(`Batch update completed: ${succeeded} upgraded, ${failed} failed.`, 'INFO');
     }
   };
 
@@ -350,6 +436,7 @@ export function App() {
         onImportJson={handleImportJson}
         packageCount={packages.length}
         selectedCount={selectedPackages.length}
+        systemStatus={systemStatus}
       />
 
       <main className="flex-1 max-w-7xl w-full mx-auto p-4 md:p-6 flex flex-col gap-5">
@@ -455,6 +542,7 @@ export function App() {
         onClose={() => setShowOptions(false)}
         options={options}
         setOptions={setOptions}
+        systemStatus={systemStatus}
       />
     </div>
   );

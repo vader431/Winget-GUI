@@ -52,8 +52,6 @@ export const LogViewer: React.FC<LogViewerProps> = ({ logs, onClearLogs }) => {
         return 'text-amber-400';
       case 'ERROR':
         return 'text-rose-400 font-medium';
-      case 'DRYRUN':
-        return 'text-sky-400';
       default:
         return 'text-slate-300';
     }

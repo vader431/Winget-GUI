@@ -46,7 +46,7 @@ export function generatePowerShellScript(packages: PackageItem[], options: Insta
 
   return [
     '# ============================================================',
-    '# Winget Batch Installation Script',
+    '# Winget Batch Installation Script (Live Execution)',
     '# Generated from Winget Package Installer GUI',
     `# Date: ${new Date().toISOString()}`,
     `# Total Packages: ${packages.length}`,
@@ -104,36 +104,54 @@ export function generatePowerShellScript(packages: PackageItem[], options: Insta
   ].join('\n');
 }
 
-export function generateSimulationLogs(pkg: { id: string; name: string; source?: string }, op: 'install' | 'upgrade'): string[] {
-  const isMsStore = pkg.source === 'msstore';
-  if (op === 'upgrade') {
-    return [
-      `Found ${pkg.name} [${pkg.id}] in ${pkg.source || 'winget'} catalog.`,
-      `Querying upgrade manifest for ${pkg.id}...`,
-      `Downloading update installer package...`,
-      `[████████████████████████████████] 100% Verified installer hash.`,
-      `Starting background package upgrade...`,
-      `Successfully upgraded ${pkg.name} to the latest version.`
-    ];
-  }
+/**
+ * Execute real winget command on live system via Server-Sent Events stream
+ */
+export async function executeLiveWingetStream(
+  type: 'install' | 'upgrade',
+  pkg: { id: string; name: string; source?: string },
+  options: InstallOptions,
+  onLog: (line: string, level: 'INFO' | 'SUCCESS' | 'WARNING' | 'ERROR') => void,
+  abortSignal?: AbortSignal
+): Promise<{ success: boolean; exitCode: number }> {
+  return new Promise((resolve, reject) => {
+    const url = new URL(
+      type === 'install' ? '/api/winget/stream/install' : '/api/winget/stream/upgrade',
+      window.location.origin
+    );
+    url.searchParams.set('id', pkg.id);
+    if (pkg.source) url.searchParams.set('source', pkg.source);
+    url.searchParams.set('silent', options.silent ? 'true' : 'false');
+    url.searchParams.set('acceptAgreements', options.acceptAgreements ? 'true' : 'false');
 
-  if (isMsStore) {
-    return [
-      `Searching Microsoft Store for product ID [${pkg.id}]...`,
-      `Found store package: ${pkg.name}`,
-      `Acquiring license from Microsoft Store...`,
-      `Installing from msstore repository...`,
-      `[████████████████████████████████] 100% Downloaded package payload.`,
-      `Successfully installed ${pkg.name} [${pkg.id}].`
-    ];
-  }
+    const eventSource = new EventSource(url.toString());
 
-  return [
-    `Found ${pkg.name} [${pkg.id}] Version latest`,
-    `Verifying package publisher and SHA-256 signature...`,
-    `Downloading installer payload: https://dl.delivery.mp.microsoft.com/...`,
-    `[████████████████████████████████] 100% Checksum validation successful.`,
-    `Executing unattended silent installation flags...`,
-    `Successfully installed ${pkg.name}!`
-  ];
+    if (abortSignal) {
+      abortSignal.addEventListener('abort', () => {
+        eventSource.close();
+        fetch('/api/winget/cancel', { method: 'POST' }).catch(() => {});
+        resolve({ success: false, exitCode: 130 });
+      });
+    }
+
+    eventSource.onmessage = (event) => {
+      try {
+        const data = JSON.parse(event.data);
+        if (data.type === 'log') {
+          onLog(data.line, data.level || 'INFO');
+        } else if (data.type === 'exit') {
+          eventSource.close();
+          resolve({ success: data.success ?? (data.code === 0), exitCode: data.code ?? 0 });
+        }
+      } catch (err) {
+        onLog(event.data, 'INFO');
+      }
+    };
+
+    eventSource.onerror = (err) => {
+      eventSource.close();
+      onLog(`Connection closed or server error while running ${pkg.name}.`, 'WARNING');
+      resolve({ success: false, exitCode: 1 });
+    };
+  });
 }

@@ -39,14 +39,3 @@ export const INITIAL_PACKAGES: PackageItem[] = [
   { id: 'WinSCP.WinSCP', name: 'WinSCP', category: 'Browsers & Internet', description: 'Free SFTP, SCP, S3 and FTP client for Windows' },
   { id: '9NBLGGH30XJ3', name: 'Xbox Accessories', source: 'msstore', category: 'System Utilities', description: 'Configure Xbox Wireless Controller and accessories' }
 ];
-
-export const MOCK_SCANNED_UPDATES: UpdatePackageItem[] = [
-  { id: 'Microsoft.VisualStudioCode', name: 'VSCode', version: '1.95.3', available: '1.97.2', source: 'winget', checked: true, status: 'Ready' },
-  { id: 'Git.Git', name: 'Git', version: '2.44.0', available: '2.48.1', source: 'winget', checked: true, status: 'Ready' },
-  { id: 'Mozilla.Firefox', name: 'Firefox', version: '133.0', available: '135.0.1', source: 'winget', checked: true, status: 'Ready' },
-  { id: 'Microsoft.PowerToys', name: 'PowerToys', version: '0.86.0', available: '0.88.0', source: 'winget', checked: true, status: 'Ready' },
-  { id: '7zip.7zip', name: '7-Zip', version: '23.01', available: '24.09', source: 'winget', checked: true, status: 'Ready' },
-  { id: 'Notepad++.Notepad++', name: 'Notepad++', version: '8.6.9', available: '8.7.5', source: 'winget', checked: true, status: 'Ready' },
-  { id: 'qBittorrent.qBittorrent', name: 'qBittorrent', version: '4.6.5', available: '5.0.3', source: 'winget', checked: true, status: 'Ready' },
-  { id: 'Microsoft.PowerShell', name: 'PowerShell', version: '7.4.4', available: '7.5.0', source: 'winget', checked: true, status: 'Ready' }
-];

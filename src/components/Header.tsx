@@ -1,5 +1,6 @@
 import React from 'react';
-import { Terminal, Download, Upload, Settings, ShieldCheck, RefreshCw, FileCode, CheckCircle2 } from 'lucide-react';
+import { Terminal, Download, Upload, Settings, FileCode, CheckCircle2, Server, AlertCircle } from 'lucide-react';
+import { SystemStatus } from '../types';
 
 interface HeaderProps {
   onOpenSettings: () => void;
@@ -8,6 +9,7 @@ interface HeaderProps {
   onImportJson: (e: React.ChangeEvent<HTMLInputElement>) => void;
   packageCount: number;
   selectedCount: number;
+  systemStatus: SystemStatus | null;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -17,6 +19,7 @@ export const Header: React.FC<HeaderProps> = ({
   onImportJson,
   packageCount,
   selectedCount,
+  systemStatus,
 }) => {
   return (
     <header className="border-b border-slate-800 bg-slate-900/90 backdrop-blur-md sticky top-0 z-20 px-6 py-4">
@@ -30,12 +33,26 @@ export const Header: React.FC<HeaderProps> = ({
               <h1 className="text-xl font-bold tracking-tight text-white flex items-center gap-2">
                 Winget Package Installer
                 <span className="text-xs px-2 py-0.5 rounded-full font-medium bg-blue-500/20 text-blue-400 border border-blue-500/30">
-                  GUI v2.0
+                  Live System
                 </span>
               </h1>
+
+              {systemStatus && (
+                systemStatus.wingetAvailable ? (
+                  <span className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                    <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+                    Winget Active {systemStatus.wingetVersion || ''}
+                  </span>
+                ) : (
+                  <span className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-amber-500/20 text-amber-300 border border-amber-500/30">
+                    <span className="w-2 h-2 rounded-full bg-amber-400"></span>
+                    Host: {systemStatus.platform}
+                  </span>
+                )
+              )}
             </div>
             <p className="text-xs text-slate-400 mt-0.5">
-              Batch install software or scan for available updates using Windows Package Manager (<code className="text-sky-300 font-mono">winget</code>)
+              Live batch package installer and update manager powered by real Windows Package Manager (<code className="text-sky-300 font-mono">winget</code>)
             </p>
           </div>
         </div>
