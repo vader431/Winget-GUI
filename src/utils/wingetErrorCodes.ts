@@ -4,39 +4,55 @@ export interface WingetErrorInfo {
   title: string;
   description: string;
   remediation: string[];
+  suggestedKillProcess?: string;
+  quickActionLabel?: string;
 }
 
-export function translateWingetExitCode(exitCode: number): WingetErrorInfo {
+export function translateWingetExitCode(exitCode: number, packageId?: string): WingetErrorInfo {
   const unsigned = exitCode >>> 0;
   const hex = `0x${unsigned.toString(16).toUpperCase()}`;
+
+  const isEpic = packageId?.toLowerCase().includes('epicgames');
+  const isFFmpeg = packageId?.toLowerCase().includes('ffmpeg');
 
   switch (unsigned) {
     case 2316632137: // 0x8A150049
       return {
         code: exitCode,
         hex,
-        title: 'Installer Execution Failed (MSI / Provider Error)',
-        description:
-          'The underlying application installer returned an error during execution.',
+        title: isEpic
+          ? 'Epic Games Launcher MSI Installer Failed (0x8A150049)'
+          : 'Installer Execution Failed (MSI / Provider Error)',
+        description: isEpic
+          ? 'Epic Games Launcher is actively running in the background or system tray, locking installer files.'
+          : 'The underlying application installer returned an error during execution.',
         remediation: [
-          'If updating Epic Games Launcher or similar apps: Close the app completely from your Windows System Tray or Task Manager.',
-          'Ensure the server or terminal is running with elevated Administrator privileges.',
-          'Enable "--force" in Settings and re-try the upgrade.',
+          isEpic
+            ? 'Close Epic Games Launcher completely from the Windows System Tray or Task Manager (terminate EpicGamesLauncher.exe).'
+            : 'Close the conflicting application if it is open in the background or system tray.',
+          'Ensure the terminal or application has elevated Administrator privileges.',
+          'Enable "Force Execution (--force)" and "Auto-close conflicting processes" in Settings.',
         ],
+        suggestedKillProcess: isEpic ? 'EpicGamesLauncher.exe' : undefined,
+        quickActionLabel: isEpic ? 'Terminate Epic Games Launcher & Retry' : 'Retry with Force',
       };
 
     case 2316632151: // 0x8A150057
       return {
         code: exitCode,
         hex,
-        title: 'Portable Package Uninstall / Replacement Failed',
+        title: isFFmpeg
+          ? 'FFmpeg Portable Binary Locked (0x8A150057)'
+          : 'Portable Package Uninstall / Replacement Failed',
         description:
-          'Winget could not remove or overwrite the existing portable files/symlinks (e.g. ffmpeg.exe).',
+          'Winget could not remove or overwrite the existing portable files/symlinks because the binary is locked by a running process.',
         remediation: [
-          'The portable binary is likely currently in use or locked by another process (e.g. yt-dlp, media player, terminal, or browser). Close applications using ffmpeg.',
-          'Enable "--force" in Settings to instruct winget to overwrite locked portable links.',
-          'Manually delete old files in %LOCALAPPDATA%\\Microsoft\\WinGet\\Packages\\yt-dlp.FFmpeg_* if corrupted.',
+          'The portable binary (ffmpeg.exe) is currently locked by a process (e.g. yt-dlp, browser, media player, or terminal).',
+          'Enable "Force Execution (--force)" in Settings to instruct winget to overwrite locked links.',
+          'Terminate any hanging ffmpeg.exe processes via Task Manager.',
         ],
+        suggestedKillProcess: 'ffmpeg.exe',
+        quickActionLabel: 'Terminate FFmpeg Processes & Retry',
       };
 
     case 2316632099: // 0x8A150023

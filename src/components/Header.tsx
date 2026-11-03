@@ -1,10 +1,11 @@
 import React from 'react';
-import { Terminal, Download, Upload, Settings, FileCode, CheckCircle2, Server, AlertCircle } from 'lucide-react';
+import { Terminal, Download, Upload, Settings, FileCode, CheckCircle2, Laptop } from 'lucide-react';
 import { SystemStatus } from '../types';
 
 interface HeaderProps {
   onOpenSettings: () => void;
   onOpenScriptPreview: () => void;
+  onOpenDesktopBuild: () => void;
   onExportJson: () => void;
   onImportJson: (e: React.ChangeEvent<HTMLInputElement>) => void;
   packageCount: number;
@@ -15,6 +16,7 @@ interface HeaderProps {
 export const Header: React.FC<HeaderProps> = ({
   onOpenSettings,
   onOpenScriptPreview,
+  onOpenDesktopBuild,
   onExportJson,
   onImportJson,
   packageCount,
@@ -62,6 +64,15 @@ export const Header: React.FC<HeaderProps> = ({
             <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
             <span><strong className="text-white">{selectedCount}</strong> selected of <strong className="text-white">{packageCount}</strong></span>
           </div>
+
+          <button
+            onClick={onOpenDesktopBuild}
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-950/60 hover:bg-indigo-900/60 text-xs font-semibold text-indigo-300 border border-indigo-700/60 transition cursor-pointer"
+            title="Tauri Desktop Application build instructions and status"
+          >
+            <Laptop className="w-3.5 h-3.5 text-indigo-400" />
+            <span>Desktop App (Tauri)</span>
+          </button>
 
           <button
             onClick={onOpenScriptPreview}

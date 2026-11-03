@@ -43,6 +43,8 @@ export interface InstallOptions {
   acceptAgreements: boolean;
   force: boolean;
   includeUnknown: boolean;
+  closeConflictingProcesses: boolean;
+  overrideArgs?: string;
 }
 
 export interface SystemStatus {
@@ -52,4 +54,5 @@ export interface SystemStatus {
   wingetVersion: string | null;
   nodeVersion: string;
   host: string;
+  isTauri?: boolean;
 }

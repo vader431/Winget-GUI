@@ -1,0 +1,301 @@
+use serde::{Deserialize, Serialize};
+use std::io::{BufRead, BufReader};
+use std::process::{Command, Stdio};
+use tauri::{AppHandle, Emitter};
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct SystemStatusInfo {
+    pub platform: String,
+    pub is_windows: bool,
+    pub winget_available: bool,
+    pub winget_version: Option<String>,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct UpdateItem {
+    pub name: String,
+    pub id: String,
+    pub version: String,
+    pub available: String,
+    pub source: String,
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone)]
+pub struct LogPayload {
+    pub line: String,
+    pub level: String,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct CommandResult {
+    pub success: bool,
+    pub exit_code: i32,
+    pub message: Option<String>,
+}
+
+/// Helper to configure process on Windows to hide console window
+#[cfg(target_os = "windows")]
+use std::os::windows::process::CommandExt;
+
+fn configure_silent_command(cmd: &mut Command) {
+    #[cfg(target_os = "windows")]
+    {
+        const CREATE_NO_WINDOW: u32 = 0x08000000;
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
+}
+
+/// Check system platform and winget availability
+#[tauri::command]
+fn check_system_status() -> SystemStatusInfo {
+    let is_windows = cfg!(target_os = "windows");
+    let platform = std::env::consts::OS.to_string();
+
+    let mut cmd = Command::new("winget");
+    cmd.arg("--version");
+    configure_silent_command(&mut cmd);
+
+    let (winget_available, winget_version) = match cmd.output() {
+        Ok(output) if output.status.success() => {
+            let ver = String::from_utf8_lossy(&output.stdout).trim().to_string();
+            (true, Some(ver))
+        }
+        _ => (false, None),
+    };
+
+    SystemStatusInfo {
+        platform,
+        is_windows,
+        winget_available,
+        winget_version,
+    }
+}
+
+/// Terminate conflicting process by name (e.g. EpicGamesLauncher.exe, ffmpeg.exe)
+#[tauri::command]
+fn kill_conflicting_process(process_name: String) -> CommandResult {
+    if !cfg!(target_os = "windows") {
+        return CommandResult {
+            success: true,
+            exit_code: 0,
+            message: Some("Non-windows environment".to_string()),
+        };
+    }
+
+    let mut cmd = Command::new("taskkill");
+    cmd.args(["/F", "/IM", &process_name, "/T"]);
+    configure_silent_command(&mut cmd);
+
+    match cmd.status() {
+        Ok(status) => CommandResult {
+            success: status.success(),
+            exit_code: status.code().unwrap_or(0),
+            message: Some(format!("Terminated {}", process_name)),
+        },
+        Err(err) => CommandResult {
+            success: false,
+            exit_code: 1,
+            message: Some(err.to_string()),
+        },
+    }
+}
+
+/// Scan for available winget upgrades
+#[tauri::command]
+fn scan_winget_updates() -> Result<Vec<UpdateItem>, String> {
+    let mut cmd = Command::new("winget");
+    cmd.args(["upgrade", "--accept-source-agreements", "--include-unknown"]);
+    configure_silent_command(&mut cmd);
+
+    let output = cmd.output().map_err(|e| e.to_string())?;
+    let stdout = String::from_utf8_lossy(&output.stdout);
+
+    let mut updates = Vec::new();
+    let lines: Vec<&str> = stdout.lines().collect();
+    let mut header_idx = None;
+
+    for (idx, line) in lines.iter().enumerate() {
+        if line.contains("Name") && line.contains("Id") && line.contains("Version") && line.contains("Available") {
+            header_idx = Some(idx);
+            break;
+        }
+    }
+
+    if let Some(idx) = header_idx {
+        let header = lines[idx];
+        let id_start = header.find("Id").unwrap_or(0);
+        let ver_start = header.find("Version").unwrap_or(id_start);
+        let avail_start = header.find("Available").unwrap_or(ver_start);
+        let src_start = header.find("Source").unwrap_or(avail_start);
+
+        for line in lines.iter().skip(idx + 1) {
+            let trimmed = line.trim();
+            if trimmed.is_empty() || trimmed.starts_with('-') || trimmed.ends_with("upgrades available.") {
+                continue;
+            }
+            if line.len() <= src_start {
+                continue;
+            }
+
+            let name = line[..id_start].trim().to_string();
+            let id = line[id_start..ver_start].trim().to_string();
+            let version = line[ver_start..avail_start].trim().to_string();
+            let available = line[avail_start..src_start].trim().to_string();
+            let source = line[src_start..].trim().to_string();
+
+            if !name.is_empty() && !id.is_empty() && !available.is_empty() {
+                updates.push(UpdateItem {
+                    name,
+                    id,
+                    version,
+                    available,
+                    source: if source.is_empty() { "winget".to_string() } else { source },
+                });
+            }
+        }
+    }
+
+    Ok(updates)
+}
+
+/// Run winget install or upgrade command with real-time log event streaming
+#[tauri::command]
+fn execute_winget_stream(
+    app: AppHandle,
+    operation_type: String,
+    package_id: String,
+    source: Option<String>,
+    silent: bool,
+    accept_agreements: bool,
+    force: bool,
+    include_unknown: bool,
+    close_conflicts: bool,
+    override_args: Option<String>,
+) -> CommandResult {
+    // Check and close conflicting processes if requested
+    if close_conflicts && cfg!(target_os = "windows") {
+        let lower = package_id.to_lowercase();
+        if lower.contains("epicgames") {
+            let _ = kill_conflicting_process("EpicGamesLauncher.exe".to_string());
+            let _ = kill_conflicting_process("EpicWebHelper.exe".to_string());
+            let _ = app.emit("winget-log", LogPayload {
+                line: "Closed conflicting background process (EpicGamesLauncher.exe).".to_string(),
+                level: "INFO".to_string(),
+            });
+        } else if lower.contains("ffmpeg") {
+            let _ = kill_conflicting_process("ffmpeg.exe".to_string());
+            let _ = app.emit("winget-log", LogPayload {
+                line: "Closed conflicting process (ffmpeg.exe).".to_string(),
+                level: "INFO".to_string(),
+            });
+        }
+    }
+
+    let mut args = vec![operation_type, "--id".to_string(), package_id.clone()];
+    if silent {
+        args.push("--silent".to_string());
+    }
+    if accept_agreements {
+        args.push("--accept-package-agreements".to_string());
+        args.push("--accept-source-agreements".to_string());
+    }
+    if force {
+        args.push("--force".to_string());
+    }
+    if include_unknown {
+        args.push("--include-unknown".to_string());
+    }
+    if let Some(src) = source {
+        if !src.is_empty() && src != "winget" {
+            args.push("--source".to_string());
+            args.push(src);
+        }
+    }
+    if let Some(over) = override_args {
+        if !over.trim().is_empty() {
+            args.push("--override".to_string());
+            args.push(over);
+        }
+    }
+
+    let _ = app.emit("winget-log", LogPayload {
+        line: format!("Executing native command: winget {}", args.join(" ")),
+        level: "INFO".to_string(),
+    });
+
+    let mut cmd = Command::new("winget");
+    cmd.args(&args);
+    cmd.stdout(Stdio::piped());
+    cmd.stderr(Stdio::piped());
+    configure_silent_command(&mut cmd);
+
+    let mut child = match cmd.spawn() {
+        Ok(c) => c,
+        Err(e) => {
+            return CommandResult {
+                success: false,
+                exit_code: 1,
+                message: Some(format!("Failed to spawn winget: {}", e)),
+            };
+        }
+    };
+
+    if let Some(stdout) = child.stdout.take() {
+        let app_handle = app.clone();
+        std::thread::spawn(move || {
+            let reader = BufReader::new(stdout);
+            for line in reader.lines().flatten() {
+                if !line.trim().is_empty() {
+                    let _ = app_handle.emit("winget-log", LogPayload {
+                        line,
+                        level: "INFO".to_string(),
+                    });
+                }
+            }
+        });
+    }
+
+    if let Some(stderr) = child.stderr.take() {
+        let app_handle = app.clone();
+        std::thread::spawn(move || {
+            let reader = BufReader::new(stderr);
+            for line in reader.lines().flatten() {
+                if !line.trim().is_empty() {
+                    let _ = app_handle.emit("winget-log", LogPayload {
+                        line,
+                        level: "WARNING".to_string(),
+                    });
+                }
+            }
+        });
+    }
+
+    match child.wait() {
+        Ok(status) => {
+            let code = status.code().unwrap_or(0);
+            CommandResult {
+                success: status.success(),
+                exit_code: code,
+                message: None,
+            }
+        }
+        Err(e) => CommandResult {
+            success: false,
+            exit_code: 1,
+            message: Some(e.to_string()),
+        },
+    }
+}
+
+pub fn run() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_opener::init())
+        .invoke_handler(tauri::generate_handler![
+            check_system_status,
+            scan_winget_updates,
+            execute_winget_stream,
+            kill_conflicting_process
+        ])
+        .run(tauri::generate_context!())
+        .expect("error while running tauri application");
+}

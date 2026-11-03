@@ -1,8 +1,9 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { PackageItem, UpdatePackageItem, LogEntry, InstallOptions, SystemStatus } from './types';
 import { INITIAL_PACKAGES } from './data/packages';
-import { executeLiveWingetStream } from './utils/winget';
+import { executeLiveWingetStream, terminateProcess } from './utils/winget';
 import { translateWingetExitCode } from './utils/wingetErrorCodes';
+import { isTauriApp, checkTauriSystemStatus, scanTauriUpdates } from './utils/tauriBridge';
 import { Header } from './components/Header';
 import { InstallTab } from './components/InstallTab';
 import { UpdatesTab } from './components/UpdatesTab';
@@ -10,7 +11,8 @@ import { LogViewer } from './components/LogViewer';
 import { ProgressSection } from './components/ProgressSection';
 import { ScriptPreviewModal } from './components/ScriptPreviewModal';
 import { OptionsModal } from './components/OptionsModal';
-import { PackageCheck, Layers } from 'lucide-react';
+import { DesktopBuildModal } from './components/DesktopBuildModal';
+import { PackageCheck, Layers, AlertCircle, RefreshCw, XCircle, Check } from 'lucide-react';
 
 const STORAGE_KEY = 'winget_gui_package_list_v1';
 
@@ -65,6 +67,7 @@ export function App() {
     acceptAgreements: true,
     force: true,
     includeUnknown: true,
+    closeConflictingProcesses: true,
   });
 
   const [isBusy, setIsBusy] = useState(false);
@@ -76,6 +79,20 @@ export function App() {
 
   const [showScriptPreview, setShowScriptPreview] = useState(false);
   const [showOptions, setShowOptions] = useState(false);
+  const [showDesktopBuild, setShowDesktopBuild] = useState(false);
+
+  // Active conflict / error notice for quick fix & retry banner
+  const [activeErrorNotice, setActiveErrorNotice] = useState<{
+    pkgId: string;
+    pkgName: string;
+    code: number;
+    hex: string;
+    title: string;
+    description: string;
+    suggestedKillProcess?: string;
+    quickActionLabel?: string;
+    type: 'install' | 'upgrade';
+  } | null>(null);
 
   const abortControllerRef = useRef<AbortController | null>(null);
 
@@ -93,8 +110,25 @@ export function App() {
     ]);
   };
 
-  // Fetch real system status on mount
+  // Fetch system status on mount (Tauri Desktop or Express Web Server)
   useEffect(() => {
+    if (isTauriApp()) {
+      checkTauriSystemStatus()
+        .then((status) => {
+          if (status) {
+            setSystemStatus(status);
+            addLog(
+              `Tauri Desktop Native active: Windows Package Manager (${status.wingetVersion || 'active'}) running natively.`,
+              'SUCCESS'
+            );
+          }
+        })
+        .catch((e) => {
+          console.warn('Tauri status check failed:', e);
+        });
+      return;
+    }
+
     fetch('/api/system/status')
       .then((res) => res.json())
       .then((status: SystemStatus) => {
@@ -110,6 +144,7 @@ export function App() {
             'WARNING',
             [
               'If running locally on Windows: ensure winget is installed and on your PATH.',
+              'You can build a native Windows standalone app using the "Desktop App (Tauri)" button.',
               'You can run batch installations directly on Windows using the "View Script" button.',
             ]
           );
@@ -272,7 +307,7 @@ export function App() {
         addLog(`[SUCCESS] ${currentPkg.name} completed successfully.`, 'SUCCESS');
       } else {
         failed++;
-        const errorInfo = translateWingetExitCode(result.exitCode);
+        const errorInfo = translateWingetExitCode(result.exitCode, currentPkg.id);
         setPackages((prev) =>
           prev.map((p) => (p.id === currentPkg.id ? { ...p, status: 'Failed' } : p))
         );
@@ -281,6 +316,17 @@ export function App() {
           'ERROR',
           [errorInfo.description, ...errorInfo.remediation]
         );
+        setActiveErrorNotice({
+          pkgId: currentPkg.id,
+          pkgName: currentPkg.name,
+          code: result.exitCode,
+          hex: errorInfo.hex,
+          title: errorInfo.title,
+          description: errorInfo.description,
+          suggestedKillProcess: errorInfo.suggestedKillProcess,
+          quickActionLabel: errorInfo.quickActionLabel,
+          type: 'install',
+        });
       }
 
       setCompletedOperations(i + 1);
@@ -296,7 +342,7 @@ export function App() {
     }
   };
 
-  // Run Real Live Updates Scan
+  // Run Real Live Updates Scan (Tauri Desktop or Express backend)
   const handleScanUpdates = async () => {
     setIsScanning(true);
     setCurrentTaskText('Current task: querying winget upgrade');
@@ -304,8 +350,18 @@ export function App() {
     addLog('Executing `winget upgrade --accept-source-agreements` on live host...', 'INFO');
 
     try {
-      const res = await fetch('/api/winget/scan');
-      const data = await res.json();
+      let data: {
+        wingetAvailable: boolean;
+        updates: any[];
+        error?: string;
+      };
+
+      if (isTauriApp()) {
+        data = await scanTauriUpdates();
+      } else {
+        const res = await fetch('/api/winget/scan');
+        data = await res.json();
+      }
 
       setIsScanning(false);
       setCurrentTaskText('Current task: idle');
@@ -402,7 +458,7 @@ export function App() {
         addLog(`[SUCCESS] ${currentPkg.name} upgraded successfully.`, 'SUCCESS');
       } else {
         failed++;
-        const errorInfo = translateWingetExitCode(result.exitCode);
+        const errorInfo = translateWingetExitCode(result.exitCode, currentPkg.id);
         setUpdates((prev) =>
           prev.map((u) => (u.id === currentPkg.id ? { ...u, status: 'Failed' } : u))
         );
@@ -411,6 +467,17 @@ export function App() {
           'ERROR',
           [errorInfo.description, ...errorInfo.remediation]
         );
+        setActiveErrorNotice({
+          pkgId: currentPkg.id,
+          pkgName: currentPkg.name,
+          code: result.exitCode,
+          hex: errorInfo.hex,
+          title: errorInfo.title,
+          description: errorInfo.description,
+          suggestedKillProcess: errorInfo.suggestedKillProcess,
+          quickActionLabel: errorInfo.quickActionLabel,
+          type: 'upgrade',
+        });
       }
 
       setCompletedOperations(i + 1);
@@ -424,6 +491,84 @@ export function App() {
       setStatusText(`Upgrade run finished: ${succeeded} updated, ${failed} failed.`);
       addLog(`Batch update completed: ${succeeded} upgraded, ${failed} failed.`, 'INFO');
     }
+  };
+
+  // Retry a single package with auto-close and force flags
+  const handleRetrySinglePackage = async (
+    type: 'install' | 'upgrade',
+    pkg: { id: string; name: string; source?: string }
+  ) => {
+    setIsBusy(true);
+    setCurrentTaskText(`Retrying: ${pkg.name}...`);
+    setStatusText(`Retrying ${pkg.name}...`);
+    addLog(`Retrying ${type} for ${pkg.name} with force & conflict auto-termination...`, 'INFO');
+
+    const retryOptions: InstallOptions = {
+      ...options,
+      force: true,
+      closeConflictingProcesses: true,
+    };
+
+    if (type === 'upgrade') {
+      setUpdates((prev) =>
+        prev.map((u) => (u.id === pkg.id ? { ...u, status: 'Updating' } : u))
+      );
+    } else {
+      setPackages((prev) =>
+        prev.map((p) => (p.id === pkg.id ? { ...p, status: 'Installing' } : p))
+      );
+    }
+
+    const result = await executeLiveWingetStream(
+      type,
+      pkg,
+      retryOptions,
+      (line, level) => addLog(line, level)
+    );
+
+    setIsBusy(false);
+
+    if (result.success) {
+      addLog(`[RETRY SUCCESS] ${pkg.name} completed successfully!`, 'SUCCESS');
+      setStatusText(`${pkg.name} succeeded.`);
+      setActiveErrorNotice(null);
+      if (type === 'upgrade') {
+        setUpdates((prev) =>
+          prev.map((u) => (u.id === pkg.id ? { ...u, status: 'Done' } : u))
+        );
+      } else {
+        setPackages((prev) =>
+          prev.map((p) => (p.id === pkg.id ? { ...p, status: 'Done' } : p))
+        );
+      }
+    } else {
+      const errorInfo = translateWingetExitCode(result.exitCode, pkg.id);
+      addLog(
+        `[RETRY FAILED] ${pkg.name} exited with code ${result.exitCode} (${errorInfo.hex}): ${errorInfo.title}`,
+        'ERROR',
+        [errorInfo.description, ...errorInfo.remediation]
+      );
+      setStatusText(`Retry failed for ${pkg.name}.`);
+    }
+  };
+
+  // 1-Click Quick Fix & Retry for Epic Games Launcher and FFmpeg
+  const handleQuickFixAndRetry = async () => {
+    if (!activeErrorNotice) return;
+    const notice = activeErrorNotice;
+
+    if (notice.suggestedKillProcess) {
+      addLog(`Terminating conflicting process (${notice.suggestedKillProcess})...`, 'WARNING');
+      const killed = await terminateProcess(notice.suggestedKillProcess);
+      if (killed) {
+        addLog(`Terminated ${notice.suggestedKillProcess} cleanly. Retrying package...`, 'SUCCESS');
+      } else {
+        addLog(`Executed termination request for ${notice.suggestedKillProcess}. Retrying now...`, 'INFO');
+      }
+    }
+
+    setActiveErrorNotice(null);
+    handleRetrySinglePackage(notice.type, { id: notice.pkgId, name: notice.pkgName });
   };
 
   // Export packages.json
@@ -484,6 +629,7 @@ export function App() {
       <Header
         onOpenSettings={() => setShowOptions(true)}
         onOpenScriptPreview={() => setShowScriptPreview(true)}
+        onOpenDesktopBuild={() => setShowDesktopBuild(true)}
         onExportJson={handleExportJson}
         onImportJson={handleImportJson}
         packageCount={packages.length}
@@ -530,6 +676,47 @@ export function App() {
             )}
           </button>
         </div>
+
+        {/* Quick-Fix & Remediation Banner for Epic Games / FFmpeg locks */}
+        {activeErrorNotice && (
+          <div className="p-3.5 rounded-xl bg-gradient-to-r from-rose-950/40 via-slate-900 to-amber-950/30 border border-rose-800/60 shadow-lg flex flex-col sm:flex-row sm:items-center justify-between gap-3 animate-fade-in">
+            <div className="flex items-start gap-3">
+              <div className="p-2 rounded-lg bg-rose-500/10 border border-rose-500/20 text-rose-400 shrink-0">
+                <AlertCircle className="w-5 h-5" />
+              </div>
+              <div>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="text-xs font-bold text-white uppercase tracking-wider">Troubleshoot & Fix:</span>
+                  <span className="text-xs font-semibold text-rose-300">{activeErrorNotice.title}</span>
+                  <span className="text-[10px] px-1.5 py-0.2 rounded font-mono bg-rose-500/20 text-rose-300 border border-rose-500/30">
+                    {activeErrorNotice.hex} ({activeErrorNotice.code})
+                  </span>
+                </div>
+                <p className="text-xs text-slate-300 mt-0.5 leading-relaxed">
+                  {activeErrorNotice.description}
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-2 self-end sm:self-auto shrink-0">
+              <button
+                type="button"
+                onClick={handleQuickFixAndRetry}
+                className="flex items-center gap-1.5 px-3 py-1.5 bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold rounded-lg shadow-sm transition cursor-pointer"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                <span>{activeErrorNotice.quickActionLabel || 'Terminate Process & Retry'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveErrorNotice(null)}
+                className="p-1.5 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800 transition cursor-pointer"
+                title="Dismiss"
+              >
+                <XCircle className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* Content Area: Dual pane (List on Left, Log on Right) */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
@@ -596,6 +783,13 @@ export function App() {
         setOptions={setOptions}
         systemStatus={systemStatus}
         onRestoreDefaultCatalog={handleRestoreDefaultCatalog}
+      />
+
+      {/* Tauri Desktop Application Build Modal */}
+      <DesktopBuildModal
+        isOpen={showDesktopBuild}
+        onClose={() => setShowDesktopBuild(false)}
+        systemStatus={systemStatus}
       />
     </div>
   );

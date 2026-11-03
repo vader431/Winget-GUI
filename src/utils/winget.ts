@@ -117,9 +117,30 @@ export function generatePowerShellScript(packages: PackageItem[], options: Insta
     'Write-Host "============================================================" -ForegroundColor Cyan'
   ].join('\n');
 }
+import { isTauriApp, executeTauriStream, killConflictingProcessTauri } from './tauriBridge';
 
 /**
- * Execute real winget command on live system via Server-Sent Events stream
+ * Terminate a conflicting Windows process (e.g. EpicGamesLauncher.exe or ffmpeg.exe)
+ */
+export async function terminateProcess(processName: string): Promise<boolean> {
+  if (isTauriApp()) {
+    return killConflictingProcessTauri(processName);
+  }
+  try {
+    const res = await fetch('/api/system/kill-process', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ processName }),
+    });
+    const data = await res.json();
+    return Boolean(data.success);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Execute real winget command on live system (Tauri desktop native or Express SSE stream)
  */
 export async function executeLiveWingetStream(
   type: 'install' | 'upgrade',
@@ -128,6 +149,12 @@ export async function executeLiveWingetStream(
   onLog: (line: string, level: 'INFO' | 'SUCCESS' | 'WARNING' | 'ERROR', details?: string[]) => void,
   abortSignal?: AbortSignal
 ): Promise<{ success: boolean; exitCode: number; errorDetails?: string[] }> {
+  // If running inside Tauri native desktop application, invoke Rust command directly
+  if (isTauriApp()) {
+    return executeTauriStream(type, pkg, options, (line, level) => onLog(line, level));
+  }
+
+  // Otherwise, use live Express backend with Server-Sent Events (SSE)
   return new Promise((resolve) => {
     const url = new URL(
       type === 'install' ? '/api/winget/stream/install' : '/api/winget/stream/upgrade',
@@ -139,6 +166,13 @@ export async function executeLiveWingetStream(
     url.searchParams.set('acceptAgreements', options.acceptAgreements ? 'true' : 'false');
     url.searchParams.set('force', options.force ? 'true' : 'false');
     url.searchParams.set('includeUnknown', options.includeUnknown ? 'true' : 'false');
+    url.searchParams.set(
+      'closeConflicting',
+      options.closeConflictingProcesses ? 'true' : 'false'
+    );
+    if (options.overrideArgs) {
+      url.searchParams.set('overrideArgs', options.overrideArgs);
+    }
 
     const eventSource = new EventSource(url.toString());
 
@@ -175,3 +209,4 @@ export async function executeLiveWingetStream(
     };
   });
 }
+

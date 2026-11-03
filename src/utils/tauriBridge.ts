@@ -1,0 +1,128 @@
+import { UpdatePackageItem, SystemStatus, InstallOptions } from '../types';
+
+export function isTauriApp(): boolean {
+  return (
+    typeof window !== 'undefined' &&
+    Boolean((window as any).__TAURI_INTERNALS__ || (window as any).__TAURI__)
+  );
+}
+
+export async function checkTauriSystemStatus(): Promise<SystemStatus | null> {
+  if (!isTauriApp()) return null;
+  try {
+    const { invoke } = await import('@tauri-apps/api/core');
+    const result = await invoke<{
+      platform: string;
+      is_windows: boolean;
+      winget_available: boolean;
+      winget_version: string | null;
+    }>('check_system_status');
+
+    return {
+      platform: result.platform,
+      isWindows: result.is_windows,
+      wingetAvailable: result.winget_available,
+      wingetVersion: result.winget_version,
+      nodeVersion: 'Tauri Native',
+      host: 'localhost (Desktop Native)',
+      isTauri: true,
+    };
+  } catch (err) {
+    console.warn('Error invoking Tauri check_system_status:', err);
+    return null;
+  }
+}
+
+export async function scanTauriUpdates(): Promise<{
+  wingetAvailable: boolean;
+  updates: Array<{ name: string; id: string; version: string; available: string; source: string }>;
+  error?: string;
+}> {
+  if (!isTauriApp()) {
+    throw new Error('Not running inside Tauri desktop app');
+  }
+
+  const { invoke } = await import('@tauri-apps/api/core');
+  try {
+    const updates = await invoke<
+      Array<{ name: string; id: string; version: string; available: string; source: string }>
+    >('scan_winget_updates');
+    return {
+      wingetAvailable: true,
+      updates,
+    };
+  } catch (err: any) {
+    return {
+      wingetAvailable: false,
+      updates: [],
+      error: err?.message || String(err),
+    };
+  }
+}
+
+export async function killConflictingProcessTauri(processName: string): Promise<boolean> {
+  if (!isTauriApp()) return false;
+  try {
+    const { invoke } = await import('@tauri-apps/api/core');
+    const res = await invoke<{ success: boolean }>('kill_conflicting_process', {
+      processName,
+    });
+    return res.success;
+  } catch {
+    return false;
+  }
+}
+
+export async function executeTauriStream(
+  operationType: 'install' | 'upgrade',
+  pkg: { id: string; name: string; source?: string },
+  options: InstallOptions,
+  onLog: (line: string, level: 'INFO' | 'SUCCESS' | 'WARNING' | 'ERROR') => void
+): Promise<{ success: boolean; exitCode: number; errorDetails?: string[] }> {
+  const { invoke } = await import('@tauri-apps/api/core');
+  const { listen } = await import('@tauri-apps/api/event');
+
+  let unlisten: (() => void) | null = null;
+
+  try {
+    unlisten = await listen<{ line: string; level: string }>('winget-log', (event) => {
+      const level = (event.payload.level?.toUpperCase() || 'INFO') as
+        | 'INFO'
+        | 'SUCCESS'
+        | 'WARNING'
+        | 'ERROR';
+      onLog(event.payload.line, level);
+    });
+
+    const result = await invoke<{
+      success: boolean;
+      exit_code: number;
+      message?: string;
+    }>('execute_winget_stream', {
+      operationType,
+      packageId: pkg.id,
+      source: pkg.source || null,
+      silent: options.silent,
+      acceptAgreements: options.acceptAgreements,
+      force: options.force,
+      includeUnknown: options.includeUnknown,
+      closeConflicts: options.closeConflictingProcesses ?? true,
+      overrideArgs: options.overrideArgs || null,
+    });
+
+    if (unlisten) unlisten();
+
+    return {
+      success: result.success,
+      exitCode: result.exit_code,
+      errorDetails: result.message ? [result.message] : undefined,
+    };
+  } catch (err: any) {
+    if (unlisten) unlisten();
+    return {
+      success: false,
+      exitCode: 1,
+      errorDetails: [err?.message || String(err)],
+    };
+  }
+}

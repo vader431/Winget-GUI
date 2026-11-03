@@ -43,31 +43,65 @@ async function checkWingetAvailable(): Promise<{ available: boolean; version: st
   });
 }
 
+// Helper to terminate conflicting processes on Windows
+async function terminateProcess(processName: string): Promise<{ success: boolean; message: string }> {
+  if (process.platform !== 'win32') {
+    return { success: true, message: `Skipped: Host platform is ${process.platform}` };
+  }
+  return new Promise((resolve) => {
+    try {
+      const proc = spawn('taskkill', ['/F', '/IM', processName, '/T'], { shell: true });
+      let output = '';
+      proc.stdout.on('data', (d) => (output += d.toString()));
+      proc.stderr.on('data', (d) => (output += d.toString()));
+      proc.on('close', (code) => {
+        resolve({
+          success: code === 0 || code === 128, // 128 means process was not found, which is fine
+          message: output.trim() || `taskkill exited with code ${code}`,
+        });
+      });
+      proc.on('error', (err) => {
+        resolve({ success: false, message: err.message });
+      });
+    } catch (e: any) {
+      resolve({ success: false, message: e.message });
+    }
+  });
+}
+
 // Diagnose common winget exit codes
-function diagnoseWingetExitCode(code: number | null): { diagnosis: string; tips: string[] } {
+function diagnoseWingetExitCode(code: number | null, packageId?: string): { diagnosis: string; tips: string[] } {
   if (code === null || code === 0) {
     return { diagnosis: 'Success', tips: [] };
   }
 
   const unsigned = code >>> 0;
   const hex = `0x${unsigned.toString(16).toUpperCase()}`;
+  const isEpic = packageId?.toLowerCase().includes('epicgames');
+  const isFFmpeg = packageId?.toLowerCase().includes('ffmpeg');
 
   switch (unsigned) {
     case 2316632137: // 0x8A150049
       return {
-        diagnosis: `Installer Execution Failed (${hex} / APPINSTALLER_CLI_ERROR_MSI_INSTALL_FAILED). The underlying installer returned an error.`,
+        diagnosis: isEpic
+          ? `Epic Games Launcher MSI Error (${hex} / APPINSTALLER_CLI_ERROR_MSI_INSTALL_FAILED). EpicGamesLauncher.exe is running in background.`
+          : `Installer Execution Failed (${hex} / APPINSTALLER_CLI_ERROR_MSI_INSTALL_FAILED). The underlying installer returned an error.`,
         tips: [
-          'If updating Epic Games Launcher or similar: Close the app completely from your Windows System Tray or Task Manager.',
-          'Ensure PowerShell / your terminal was started with "Run as Administrator".',
-          'Enable "--force" in Settings and retry the upgrade.',
+          isEpic
+            ? 'Epic Games Launcher is running in the background or system tray. Terminate EpicGamesLauncher.exe and retry.'
+            : 'Close conflicting background processes or system tray icons for this application.',
+          'Ensure the terminal or host process has elevated Administrator privileges.',
+          'Enable "Force Execution (--force)" and "Auto-close conflicting processes" in Settings.',
         ],
       };
 
     case 2316632151: // 0x8A150057
       return {
-        diagnosis: `Portable Package Uninstall Failed (${hex} / APPINSTALLER_CLI_ERROR_PORTABLE_UNINSTALL_FAILED). Winget could not remove or overwrite existing portable binaries.`,
+        diagnosis: isFFmpeg
+          ? `FFmpeg Portable Binary Locked (${hex} / APPINSTALLER_CLI_ERROR_PORTABLE_UNINSTALL_FAILED). ffmpeg.exe is locked by a process.`
+          : `Portable Package Uninstall Failed (${hex} / APPINSTALLER_CLI_ERROR_PORTABLE_UNINSTALL_FAILED). Winget could not remove or overwrite existing portable binaries.`,
         tips: [
-          'The portable binary (e.g. ffmpeg.exe) is in use or locked by another process (yt-dlp, browser, media player, terminal). Close any processes using ffmpeg.',
+          'The portable binary (e.g. ffmpeg.exe) is in use or locked by another process (yt-dlp, browser, media player, terminal).',
           'Enable "--force" in Settings to force winget to overwrite locked portable links.',
           'If needed, manually clear old folder in %LOCALAPPDATA%\\Microsoft\\WinGet\\Packages\\yt-dlp.FFmpeg_*',
         ],
@@ -125,6 +159,18 @@ function diagnoseWingetExitCode(code: number | null): { diagnosis: string; tips:
       };
   }
 }
+
+// Kill Process Endpoint
+app.post('/api/system/kill-process', async (req: Request, res: Response) => {
+  const { processName } = req.body;
+  if (!processName) {
+    res.status(400).json({ success: false, error: 'Missing processName' });
+    return;
+  }
+  const result = await terminateProcess(processName);
+  res.json(result);
+});
+
 
 // 1. System Status Endpoint
 app.get('/api/system/status', async (req: Request, res: Response) => {
@@ -262,7 +308,7 @@ app.get('/api/winget/scan', async (req: Request, res: Response) => {
 
 // 4. Live Streaming Install Endpoint (SSE)
 app.get('/api/winget/stream/install', async (req: Request, res: Response) => {
-  const { id, source, silent, acceptAgreements, force, includeUnknown } = req.query as Record<string, string>;
+  const { id, source, silent, acceptAgreements, force, includeUnknown, closeConflicting, overrideArgs } = req.query as Record<string, string>;
 
   if (!id) {
     res.status(400).send('Missing package id');
@@ -299,6 +345,27 @@ app.get('/api/winget/stream/install', async (req: Request, res: Response) => {
     return;
   }
 
+  // Auto-close conflicting processes if requested (e.g. EpicGamesLauncher.exe, ffmpeg.exe)
+  if (closeConflicting !== 'false') {
+    const lowerId = id.toLowerCase();
+    if (lowerId.includes('epicgames')) {
+      sendEvent({
+        type: 'log',
+        level: 'INFO',
+        line: 'Checking and terminating background EpicGamesLauncher.exe to prevent MSI lock (exit code 2316632137)...',
+      });
+      await terminateProcess('EpicGamesLauncher.exe');
+      await terminateProcess('EpicWebHelper.exe');
+    } else if (lowerId.includes('ffmpeg')) {
+      sendEvent({
+        type: 'log',
+        level: 'INFO',
+        line: 'Checking and terminating background ffmpeg.exe to prevent portable uninstall lock (exit code 2316632151)...',
+      });
+      await terminateProcess('ffmpeg.exe');
+    }
+  }
+
   const args = ['install', '--id', id];
   if (silent !== 'false') {
     args.push('--silent');
@@ -314,6 +381,9 @@ app.get('/api/winget/stream/install', async (req: Request, res: Response) => {
   }
   if (source && source !== 'winget') {
     args.push('--source', source);
+  }
+  if (overrideArgs && overrideArgs.trim()) {
+    args.push('--override', overrideArgs.trim());
   }
 
   sendEvent({
@@ -365,7 +435,7 @@ app.get('/api/winget/stream/install', async (req: Request, res: Response) => {
         });
         sendEvent({ type: 'exit', code: 0, success: true });
       } else {
-        const { diagnosis, tips } = diagnoseWingetExitCode(code);
+        const { diagnosis, tips } = diagnoseWingetExitCode(code, id);
         sendEvent({
           type: 'log',
           level: 'ERROR',
@@ -398,7 +468,7 @@ app.get('/api/winget/stream/install', async (req: Request, res: Response) => {
 
 // 5. Live Streaming Upgrade Endpoint (SSE)
 app.get('/api/winget/stream/upgrade', async (req: Request, res: Response) => {
-  const { id, source, silent, acceptAgreements, force, includeUnknown } = req.query as Record<string, string>;
+  const { id, source, silent, acceptAgreements, force, includeUnknown, closeConflicting, overrideArgs } = req.query as Record<string, string>;
 
   if (!id) {
     res.status(400).send('Missing package id');
@@ -430,6 +500,27 @@ app.get('/api/winget/stream/upgrade', async (req: Request, res: Response) => {
     return;
   }
 
+  // Auto-close conflicting processes if requested (e.g. EpicGamesLauncher.exe, ffmpeg.exe)
+  if (closeConflicting !== 'false') {
+    const lowerId = id.toLowerCase();
+    if (lowerId.includes('epicgames')) {
+      sendEvent({
+        type: 'log',
+        level: 'INFO',
+        line: 'Checking and terminating background EpicGamesLauncher.exe to prevent MSI upgrade lock (exit code 2316632137)...',
+      });
+      await terminateProcess('EpicGamesLauncher.exe');
+      await terminateProcess('EpicWebHelper.exe');
+    } else if (lowerId.includes('ffmpeg')) {
+      sendEvent({
+        type: 'log',
+        level: 'INFO',
+        line: 'Checking and terminating background ffmpeg.exe to prevent portable link overwrite lock (exit code 2316632151)...',
+      });
+      await terminateProcess('ffmpeg.exe');
+    }
+  }
+
   const args = ['upgrade', '--id', id];
   if (silent !== 'false') {
     args.push('--silent');
@@ -445,6 +536,9 @@ app.get('/api/winget/stream/upgrade', async (req: Request, res: Response) => {
   }
   if (source && source !== 'winget') {
     args.push('--source', source);
+  }
+  if (overrideArgs && overrideArgs.trim()) {
+    args.push('--override', overrideArgs.trim());
   }
 
   sendEvent({
@@ -485,7 +579,7 @@ app.get('/api/winget/stream/upgrade', async (req: Request, res: Response) => {
         });
         sendEvent({ type: 'exit', code: 0, success: true });
       } else {
-        const { diagnosis, tips } = diagnoseWingetExitCode(code);
+        const { diagnosis, tips } = diagnoseWingetExitCode(code, id);
         sendEvent({
           type: 'log',
           level: 'ERROR',

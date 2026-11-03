@@ -151,6 +151,43 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
                 className="w-4 h-4 rounded mt-0.5 border-slate-700 bg-slate-900 text-blue-600 focus:ring-0 cursor-pointer accent-blue-600"
               />
             </div>
+            {/* Auto-Close Conflicting Processes Switch */}
+            <div className="flex items-start justify-between gap-4 p-3 rounded-xl bg-purple-950/20 border border-purple-800/40">
+              <div>
+                <div className="flex items-center gap-2">
+                  <Zap className="w-4 h-4 text-purple-400" />
+                  <span className="text-xs font-semibold text-purple-200">Auto-Close Conflicting Apps</span>
+                  <span className="text-[10px] px-1.5 py-0.2 rounded bg-purple-500/20 text-purple-300 font-semibold">Fixes 2316632137</span>
+                </div>
+                <p className="text-[11px] text-slate-300 mt-1 leading-relaxed">
+                  Automatically terminates background processes (e.g. <code className="text-purple-300">EpicGamesLauncher.exe</code> or <code className="text-purple-300">ffmpeg.exe</code>) prior to upgrading to prevent MSI installer file lock errors.
+                </p>
+              </div>
+              <input
+                type="checkbox"
+                checked={options.closeConflictingProcesses}
+                onChange={(e) => setOptions((prev) => ({ ...prev, closeConflictingProcesses: e.target.checked }))}
+                className="w-4 h-4 rounded mt-0.5 border-slate-700 bg-slate-900 text-purple-600 focus:ring-0 cursor-pointer accent-purple-600"
+              />
+            </div>
+
+            {/* Custom Installer Override Arguments */}
+            <div className="p-3 rounded-xl bg-slate-950/60 border border-slate-800/80 space-y-1.5">
+              <div className="flex items-center gap-2">
+                <Terminal className="w-4 h-4 text-sky-400" />
+                <span className="text-xs font-semibold text-slate-200">Custom Installer Override (--override)</span>
+              </div>
+              <p className="text-[11px] text-slate-400">
+                Optional custom flags passed directly to underlying installer (e.g. <code className="text-sky-300">/qn /norestart</code> or <code className="text-sky-300">ALLUSERS=1</code>).
+              </p>
+              <input
+                type="text"
+                value={options.overrideArgs || ''}
+                placeholder="e.g. /qn /norestart"
+                onChange={(e) => setOptions((prev) => ({ ...prev, overrideArgs: e.target.value }))}
+                className="w-full text-xs bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-200 focus:outline-none focus:border-blue-500 placeholder:text-slate-600 font-mono"
+              />
+            </div>
           </div>
 
           {/* Quick Troubleshooting Guide */}
@@ -160,10 +197,10 @@ export const OptionsModal: React.FC<OptionsModalProps> = ({
               <span>Fixing Common Winget Exit Codes:</span>
             </div>
             <ul className="space-y-1.5 text-[11px] text-slate-400">
-              <li>
-                <strong className="text-rose-300 font-mono">2316632137 (0x8A150049):</strong> Epic Games Launcher is running in the background. Close it from your system tray or Task Manager, and run terminal as Administrator.
+              <li className="leading-relaxed">
+                <strong className="text-rose-300 font-mono">2316632137 (0x8A150049):</strong> Epic Games Launcher MSI failed. The launcher is running in your Windows tray/background. Keep "Auto-Close Conflicting Apps" enabled above, or terminate <code className="text-slate-200">EpicGamesLauncher.exe</code> in Task Manager before upgrading.
               </li>
-              <li>
+              <li className="leading-relaxed">
                 <strong className="text-rose-300 font-mono">2316632151 (0x8A150057):</strong> yt-dlp.FFmpeg portable uninstall conflict. Enable <strong className="text-white">--force</strong> above to overwrite old portable package links.
               </li>
             </ul>
