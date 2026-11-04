@@ -36,3 +36,4 @@ src-tauri/target/
 
 # Antigravity / Gemini cache & runtime
 .gemini/
+src-tauri/gen/

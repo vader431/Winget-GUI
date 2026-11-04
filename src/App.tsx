@@ -3,7 +3,7 @@ import { PackageItem, UpdatePackageItem, LogEntry, InstallOptions, SystemStatus 
 import { INITIAL_PACKAGES } from './data/packages';
 import { executeLiveWingetStream, terminateProcess } from './utils/winget';
 import { translateWingetExitCode } from './utils/wingetErrorCodes';
-import { isTauriApp, checkTauriSystemStatus, scanTauriUpdates } from './utils/tauriBridge';
+import { isTauriApp, checkTauriSystemStatus, scanTauriUpdates, cancelTauriExecution } from './utils/tauriBridge';
 import { Header } from './components/Header';
 import { InstallTab } from './components/InstallTab';
 import { UpdatesTab } from './components/UpdatesTab';
@@ -95,20 +95,44 @@ export function App() {
   } | null>(null);
 
   const abortControllerRef = useRef<AbortController | null>(null);
+  const pendingLogsRef = useRef<LogEntry[]>([]);
+  const logBatchTimerRef = useRef<any>(null);
+
+  const flushPendingLogs = () => {
+    if (pendingLogsRef.current.length === 0) return;
+    const batch = pendingLogsRef.current;
+    pendingLogsRef.current = [];
+    setLogs((prev) => {
+      const combined = [...prev, ...batch];
+      return combined.length > 2000 ? combined.slice(combined.length - 2000) : combined;
+    });
+  };
 
   const addLog = (message: string, level: LogEntry['level'] = 'INFO', details?: string[]) => {
     const timestamp = new Date().toLocaleTimeString('en-US', { hour12: false });
-    setLogs((prev) => [
-      ...prev,
-      {
-        id: `${Date.now()}-${Math.random()}`,
-        timestamp,
-        level,
-        message,
-        details,
-      },
-    ]);
+    pendingLogsRef.current.push({
+      id: `${Date.now()}-${Math.random()}`,
+      timestamp,
+      level,
+      message,
+      details,
+    });
+
+    if (!logBatchTimerRef.current) {
+      logBatchTimerRef.current = setTimeout(() => {
+        logBatchTimerRef.current = null;
+        flushPendingLogs();
+      }, 40);
+    }
   };
+
+  useEffect(() => {
+    return () => {
+      if (logBatchTimerRef.current) {
+        clearTimeout(logBatchTimerRef.current);
+      }
+    };
+  }, []);
 
   // Fetch system status on mount (Tauri Desktop or Express Web Server)
   useEffect(() => {
@@ -744,7 +768,7 @@ export function App() {
 
           {/* Right Log Box mimicking WinForms Log Viewer with fixed scrollable height */}
           <div className="lg:col-span-4 flex flex-col h-[520px] md:h-[600px] overflow-hidden">
-            <LogViewer logs={logs} onClearLogs={() => setLogs([])} />
+            <LogViewer logs={logs} onClearLogs={() => { pendingLogsRef.current = []; setLogs([]); }} />
           </div>
         </div>
 

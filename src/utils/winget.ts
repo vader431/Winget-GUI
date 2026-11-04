@@ -151,7 +151,7 @@ export async function executeLiveWingetStream(
 ): Promise<{ success: boolean; exitCode: number; errorDetails?: string[] }> {
   // If running inside Tauri native desktop application, invoke Rust command directly
   if (isTauriApp()) {
-    return executeTauriStream(type, pkg, options, (line, level) => onLog(line, level));
+    return executeTauriStream(type, pkg, options, (line, level) => onLog(line, level), abortSignal);
   }
 
   // Otherwise, use live Express backend with Server-Sent Events (SSE)
