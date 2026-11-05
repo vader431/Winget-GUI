@@ -1,7 +1,13 @@
-# Winget-Install-Packages
+# Winget Package Manager
+
+[![Version](https://img.shields.io/badge/Version-1.0.0-informational.svg)](package.json)
 
 ## Overview
-A PowerShell-based automation toolset for batch installing and updating Windows applications using the Windows Package Manager (`winget`). Includes both a console CLI script and a full-featured Windows Forms graphical user interface (GUI).
+**Winget Package Manager** (`v1.0.0`) is a complete automation toolset and desktop application for batch installing and updating Windows applications using the Windows Package Manager (`winget`). It includes:
+1. **React 19 + Express Full-Stack Web GUI** (running on port 3000)
+2. **Tauri v2 Native Desktop Application** (`src-tauri`)
+3. **PowerShell CLI Batch Installer** (`Winget-Install-Packages.ps1`)
+4. **Windows Forms Graphical User Interface** (`Winget-Install-Packages-GUI.ps1`)
 
 ---
 
@@ -12,6 +18,15 @@ Winget-Install-Packages/
 ├── packages.json                   # External package list definition (JSON format)
 ├── Winget-Install-Packages.ps1     # CLI automation script with progress bar
 ├── Winget-Install-Packages-GUI.ps1 # WinForms GUI with Install and Update tabs
+├── server.ts                       # Express + Vite live backend on port 3000
+├── src/                            # React + TypeScript + Tailwind UI components
+│   ├── App.tsx                     # Application state, localStorage persistence, live execution
+│   ├── components/                 # Header, InstallTab, UpdatesTab, ProgressSection (Recharts), LogViewer
+│   ├── data/packages.ts            # Curated package catalog & autocomplete suggestions
+│   └── utils/                      # Winget streaming, Tauri IPC bridge, exit code translation
+├── src-tauri/                      # Tauri v2 native Rust desktop application
+├── todo.md                         # Project roadmap and task tracking
+├── README.md                       # Comprehensive user & developer documentation
 └── AGENTS.md                       # Agent instructions and workspace documentation
 ```
 
@@ -34,15 +49,25 @@ Winget-Install-Packages/
   }
   ```
 
-### 2. `Winget-Install-Packages.ps1`
+### 2. Web & Tauri Desktop GUI (`src/` & `src-tauri/`)
+- **Purpose**: Modern interactive desktop and web interface for `winget`.
+- **Key Features**:
+  - **Header**: Displays **Winget Package Manager** with the `v1.0.0` version badge, live host status indicator, and quick actions (Desktop App, View Script, Export/Import JSON, Settings).
+  - **Install Tab (`InstallTab.tsx`)**: Groups packages by `category` in collapsible accordions, provides search filtering, and includes an "Add Custom Package" modal with live autocomplete suggestions.
+  - **Updates Tab (`UpdatesTab.tsx`)**: Scans the system via `winget upgrade --include-unknown` and allows selective batch upgrading.
+  - **Progress Section (`ProgressSection.tsx`)**: Integrates a clean **Recharts circular progress bar** (`PieChart`) alongside linear overall and active-task marquee progress bars.
+  - **Scrollable Log Viewer (`LogViewer.tsx`)**: Fixed-height scrollable real-time console output with severity badges and error remediation hints.
+  - **Error Code Translation (`wingetErrorCodes.ts`)**: Translates MSI/file-lock errors (`0x8A150049` / `2316632137` and `0x8A150057` / `2316632151`) and provides 1-click process termination + retry.
+
+### 3. `Winget-Install-Packages.ps1`
 - **Purpose**: Headless / CLI batch installer.
 - **Execution Flow**:
-  1. Parses embedded `$configJson` package definitions.
+  1. Parses `packages.json` or embedded `$configJson` package definitions.
   2. Iterates through the list, invoking `winget install --id <id> --silent --accept-package-agreements --accept-source-agreements` (plus `--source <source>` if present).
   3. Displays interactive console progress via `Write-Progress` and logs success/failure status.
   4. Returns appropriate exit codes (`0` on all success, `1` on any failure).
 
-### 3. `Winget-Install-Packages-GUI.ps1`
+### 4. `Winget-Install-Packages-GUI.ps1`
 - **Purpose**: Interactive Windows Forms GUI tool.
 - **Key Features**:
   - **Install Tab**: Displays predefined packages with checkboxes, package ID, source, and installation status.
@@ -54,7 +79,18 @@ Winget-Install-Packages/
 
 ## Development & Usage Guidelines
 
-### Running the Scripts
+### Running the Web & Desktop App
+- **Web Dev Server (Port 3000)**:
+  ```bash
+  npm run dev
+  ```
+- **Tauri v2 Native Desktop App**:
+  ```bash
+  npm run tauri:dev
+  npm run tauri:build
+  ```
+
+### Running the PowerShell Scripts
 - **CLI Script**:
   ```powershell
   pwsh -ExecutionPolicy Bypass -File .\Winget-Install-Packages.ps1
@@ -67,8 +103,9 @@ Winget-Install-Packages/
   ```
 
 ### Code Style & Conventions
+- **Port Constraint**: Always keep the web dev server on port `3000`.
 - **PowerShell Version Compatibility**: Support both Windows PowerShell 5.1 and modern PowerShell 7+ (`pwsh`).
-- **GUI Technology**: Use `System.Windows.Forms` and `System.Drawing` with DPI/visual styles enabled (`[System.Windows.Forms.Application]::EnableVisualStyles()`).
-- **Asynchronous Execution**: When launching external commands in GUI scripts, use `System.Diagnostics.Process` with timers or background runspaces to avoid freezing the WinForms UI thread.
+- **GUI Technology**: Use `System.Windows.Forms` and `System.Drawing` with DPI/visual styles enabled (`[System.Windows.Forms.Application]::EnableVisualStyles()`) for the `.ps1` GUI, and React 19 + Tailwind CSS + Recharts for the Web/Tauri GUI.
+- **Asynchronous Execution**: Avoid freezing UI threads by using streaming processes (`server.ts` / Tauri Rust threads / WinForms timers).
 - **Error Handling**: Capture exit codes (`$LASTEXITCODE` / `$process.ExitCode`) and log standard output / error streams for troubleshooting.
-- **Synchronization**: Ensure changes to package lists in `packages.json`, `Winget-Install-Packages.ps1`, and `Winget-Install-Packages-GUI.ps1` remain consistent if updated.
+- **Synchronization**: Ensure changes to package lists in `packages.json`, `src/data/packages.ts`, `Winget-Install-Packages.ps1`, and `Winget-Install-Packages-GUI.ps1` remain consistent if updated.

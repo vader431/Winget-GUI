@@ -58,7 +58,7 @@ export function App() {
       id: 'init-1',
       timestamp: new Date().toLocaleTimeString('en-US', { hour12: false }),
       level: 'INFO',
-      message: 'Winget Package Installer GUI initialized for live system execution.',
+      message: 'Winget Package Manager v1.0.0 initialized for live system execution.',
     },
   ]);
 
@@ -648,6 +648,120 @@ export function App() {
 
   const selectedPackages = packages.filter((p) => p.checked);
 
+  // Keep latest handlers in a ref for clean global keydown listener execution
+  const shortcutHandlersRef = useRef({
+    activeTab,
+    isBusy,
+    isScanning,
+    showScriptPreview,
+    showOptions,
+    showDesktopBuild,
+    handleStartInstall,
+    handleStartUpdates,
+    handleResetStatus,
+    handleScanUpdates,
+    handleTabChange,
+  });
+
+  useEffect(() => {
+    shortcutHandlersRef.current = {
+      activeTab,
+      isBusy,
+      isScanning,
+      showScriptPreview,
+      showOptions,
+      showDesktopBuild,
+      handleStartInstall,
+      handleStartUpdates,
+      handleResetStatus,
+      handleScanUpdates,
+      handleTabChange,
+    };
+  });
+
+  // Global Keyboard Shortcuts: Ctrl+S (Start), Ctrl+R (Reset), Ctrl+F (Scan Updates), Ctrl+1/2 (Switch Tabs), Escape (Close Modal)
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      const state = shortcutHandlersRef.current;
+
+      if (e.key === 'Escape') {
+        if (state.showScriptPreview) {
+          setShowScriptPreview(false);
+          return;
+        }
+        if (state.showOptions) {
+          setShowOptions(false);
+          return;
+        }
+        if (state.showDesktopBuild) {
+          setShowDesktopBuild(false);
+          return;
+        }
+        return;
+      }
+
+      // Ignore shortcuts if a modal is open or user is typing inside an input/textarea/select
+      if (state.showScriptPreview || state.showOptions || state.showDesktopBuild) {
+        return;
+      }
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey) {
+        const key = e.key.toLowerCase();
+
+        if (key === 's') {
+          e.preventDefault();
+          if (!state.isBusy) {
+            addLog(
+              `[Shortcut Ctrl+S] Triggered ${
+                state.activeTab === 'install' ? 'Start Install' : 'Start Update'
+              }.`,
+              'INFO'
+            );
+            if (state.activeTab === 'install') {
+              state.handleStartInstall();
+            } else {
+              state.handleStartUpdates();
+            }
+          }
+        } else if (key === 'r') {
+          e.preventDefault();
+          if (!state.isBusy) {
+            addLog('[Shortcut Ctrl+R] Triggered Reset Status.', 'INFO');
+            state.handleResetStatus();
+          }
+        } else if (key === 'f') {
+          e.preventDefault();
+          if (!state.isBusy && !state.isScanning) {
+            addLog('[Shortcut Ctrl+F] Triggered Scan Updates.', 'INFO');
+            if (state.activeTab !== 'updates') {
+              state.handleTabChange('updates');
+            }
+            state.handleScanUpdates();
+          }
+        } else if (key === '1') {
+          e.preventDefault();
+          state.handleTabChange('install');
+        } else if (key === '2') {
+          e.preventDefault();
+          state.handleTabChange('updates');
+        }
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, []);
+
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col antialiased">
       <Header
@@ -663,42 +777,67 @@ export function App() {
 
       <main className="flex-1 max-w-7xl w-full mx-auto p-4 md:p-6 flex flex-col gap-5">
         {/* Main Tabs Navigation */}
-        <div className="flex items-center gap-2 border-b border-slate-800 pb-2">
-          <button
-            onClick={() => handleTabChange('install')}
-            className={`flex items-center gap-2 px-4 py-2.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
-              activeTab === 'install'
-                ? 'bg-blue-600 text-white shadow-md shadow-blue-600/30 ring-1 ring-blue-500/50'
-                : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'
-            }`}
-          >
-            <PackageCheck className="w-4 h-4" />
-            <span>Install Packages</span>
-            <span
-              className={`px-1.5 py-0.2 rounded-full text-[10px] ${
-                activeTab === 'install' ? 'bg-blue-800 text-blue-200' : 'bg-slate-800 text-slate-400'
+        <div className="flex items-center justify-between gap-2 border-b border-slate-800 pb-2">
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => handleTabChange('install')}
+              title="Switch to Install Packages tab (Ctrl+1)"
+              className={`flex items-center gap-2 px-4 py-2.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
+                activeTab === 'install'
+                  ? 'bg-blue-600 text-white shadow-md shadow-blue-600/30 ring-1 ring-blue-500/50'
+                  : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'
               }`}
             >
-              {packages.length}
-            </span>
-          </button>
-
-          <button
-            onClick={() => handleTabChange('updates')}
-            className={`flex items-center gap-2 px-4 py-2.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
-              activeTab === 'updates'
-                ? 'bg-sky-600 text-white shadow-md shadow-sky-600/30 ring-1 ring-sky-500/50'
-                : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'
-            }`}
-          >
-            <Layers className="w-4 h-4" />
-            <span>Available Updates</span>
-            {updates.length > 0 && (
-              <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-emerald-500/20 text-emerald-300 font-bold border border-emerald-500/30">
-                {updates.length}
+              <PackageCheck className="w-4 h-4" />
+              <span>Install Packages</span>
+              <span
+                className={`px-1.5 py-0.2 rounded-full text-[10px] ${
+                  activeTab === 'install' ? 'bg-blue-800 text-blue-200' : 'bg-slate-800 text-slate-400'
+                }`}
+              >
+                {packages.length}
               </span>
-            )}
-          </button>
+              <kbd className="hidden md:inline-block ml-0.5 px-1.5 py-0.2 text-[10px] font-mono rounded bg-black/25 text-slate-300 border border-white/10">
+                Ctrl+1
+              </kbd>
+            </button>
+
+            <button
+              onClick={() => handleTabChange('updates')}
+              title="Switch to Available Updates tab (Ctrl+2)"
+              className={`flex items-center gap-2 px-4 py-2.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
+                activeTab === 'updates'
+                  ? 'bg-sky-600 text-white shadow-md shadow-sky-600/30 ring-1 ring-sky-500/50'
+                  : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'
+              }`}
+            >
+              <Layers className="w-4 h-4" />
+              <span>Available Updates</span>
+              {updates.length > 0 && (
+                <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-emerald-500/20 text-emerald-300 font-bold border border-emerald-500/30">
+                  {updates.length}
+                </span>
+              )}
+              <kbd className="hidden md:inline-block ml-0.5 px-1.5 py-0.2 text-[10px] font-mono rounded bg-black/25 text-slate-300 border border-white/10">
+                Ctrl+2
+              </kbd>
+            </button>
+          </div>
+
+          <div className="hidden lg:flex items-center gap-3 text-[11px] text-slate-400">
+            <span className="flex items-center gap-1">
+              <kbd className="px-1.5 py-0.5 font-mono text-[10px] bg-slate-900 text-slate-300 rounded border border-slate-800">Ctrl+S</kbd>
+              <span>Start</span>
+            </span>
+            <span className="flex items-center gap-1">
+              <kbd className="px-1.5 py-0.5 font-mono text-[10px] bg-slate-900 text-slate-300 rounded border border-slate-800">Ctrl+F</kbd>
+              <span>Scan Updates</span>
+            </span>
+            <span className="flex items-center gap-1">
+              <kbd className="px-1.5 py-0.5 font-mono text-[10px] bg-slate-900 text-slate-300 rounded border border-slate-800">Ctrl+R</kbd>
+              <span>Reset</span>
+            </span>
+          </div>
         </div>
 
         {/* Quick-Fix & Remediation Banner for Epic Games / FFmpeg locks */}

@@ -1,11 +1,13 @@
-# Winget-Install-Packages 🚀
+# Winget Package Manager 🚀
 
+[![Version](https://img.shields.io/badge/Version-1.0.0-informational.svg)](package.json)
 [![PowerShell](https://img.shields.io/badge/PowerShell-5.1%20%7C%207%2B-blue.svg?logo=powershell)](https://github.com/PowerShell/PowerShell)
+[![Tauri](https://img.shields.io/badge/Tauri-v2.0-FFC131.svg?logo=tauri&logoColor=white)](https://v2.tauri.app/)
 [![Platform](https://img.shields.io/badge/Platform-Windows%2010%20%7C%2011-0078D6.svg?logo=windows)](https://www.microsoft.com/windows)
 [![Package Manager](https://img.shields.io/badge/Manager-winget-4D90FE.svg)](https://learn.microsoft.com/windows/package-manager/winget/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
-A clean, powerful PowerShell automation toolset for batch installing and updating software on Windows machines using the official **Windows Package Manager** (`winget`). Includes both a headless **CLI batch installer** and a modern, responsive **Windows Forms Graphical User Interface (GUI)**.
+A comprehensive automation toolset and desktop application for batch installing and updating software on Windows machines using the official **Windows Package Manager** (`winget`). Includes a **React + Tauri v2 Native Desktop GUI**, a **Full-Stack Web Interface**, a **Windows Forms GUI**, and a headless **PowerShell CLI batch installer**.
 
 ---
 
@@ -15,15 +17,18 @@ A clean, powerful PowerShell automation toolset for batch installing and updatin
 - [Prerequisites](#-prerequisites)
 - [Project Structure](#-project-structure)
 - [Quick Start & Usage](#-quick-start--usage)
-  - [1. CLI Batch Installer](#1-cli-batch-installer)
-  - [2. Windows Forms GUI](#2-windows-forms-gui)
+  - [1. Web & Express Live Interface](#1-web--express-live-interface)
+  - [2. Tauri v2 Standalone Desktop App](#2-tauri-v2-standalone-desktop-app)
+  - [3. CLI Batch Installer](#3-cli-batch-installer)
+  - [4. Windows Forms GUI](#4-windows-forms-gui)
 - [GUI Interface Overview](#-gui-interface-overview)
 - [Configuring Packages (`packages.json`)](#-configuring-packages-packagesjson)
   - [Schema Definition](#schema-definition)
   - [Adding New Packages](#adding-new-packages)
 - [Current Package Catalog](#-current-package-catalog)
 - [Architecture & Design](#-architecture--design)
-- [Troubleshooting](#-troubleshooting)
+- [Troubleshooting & Exit Code Remediation](#-troubleshooting--exit-code-remediation)
+- [Roadmap & To-Do](#-roadmap--to-do)
 - [Contributing](#-contributing)
 - [License](#-license)
 
@@ -31,36 +36,36 @@ A clean, powerful PowerShell automation toolset for batch installing and updatin
 
 ## ✨ Features
 
-- ⚡ **Automated Unattended Installation**: Installs curated software silently with `--silent`, `--accept-package-agreements`, and `--accept-source-agreements` pre-configured.
-- 🖥️ **Interactive WinForms GUI**:
-  - **Install Tab**: Checkbox list of standard applications with bulk Select All / Clear actions.
-  - **Updates Tab**: One-click scan for out-of-date software (`winget upgrade`), version comparison (Installed vs. Available), and targeted upgrades.
-  - **Non-Blocking UI**: Background process execution monitored via Windows Forms `Timer` ticks—no frozen windows or unresponsive states during long installs.
-  - **Dual Progress & Live Logging**: Real-time log viewer with timestamps alongside overall percentage and current task activity bars.
+- ⚡ **Live Unattended Execution**: Installs and upgrades curated software silently with `--silent`, `--accept-package-agreements`, `--accept-source-agreements`, and `--force` support.
+- 🖥️ **Modern Interactive GUI (Web & Tauri v2 Desktop)**:
+  - **Accordion Category Grouping**: Organizes packages by category (*Development & AI*, *Browsers & Internet*, *System Utilities*, *Media & Creation*, *Gaming & Launchers*, *AI Assistants*) with per-category counters and bulk toggles.
+  - **Custom Package Autocomplete**: Built-in search suggestions and instant autocomplete when adding custom Winget or Microsoft Store packages.
+  - **Automatic Persistence**: Saves custom package additions, removals, and checkbox selections automatically to `localStorage` with 1-click default catalog restoration.
+  - **Updates Tab**: One-click scan for out-of-date software (`winget upgrade --include-unknown`), version comparison (Installed vs. Available), and targeted upgrades.
+  - **Visual Progress Telemetry**: Integrated Recharts circular progress gauge alongside overall percentage and active task marquee bars, plus a fixed-height scrollable live log viewer.
+  - **Smart Conflict & Exit Code Remediation**: Translates Winget hex exit codes (`0x8A150049` / `2316632137` MSI failure, `0x8A150057` / `2316632151` file in use) and automatically terminates conflicting background processes (e.g., `EpicGamesLauncher.exe`, `ffmpeg.exe`) before retrying.
 - 📦 **Multi-Source Support**: Native support for standard community manifests (`winget`) and Microsoft Store apps (`msstore`).
-- 🔄 **Cross-Version PowerShell Support**: Fully compatible with both legacy **Windows PowerShell 5.1** and modern **PowerShell 7+ (`pwsh`)**.
+- 🔄 **Cross-Version PowerShell Support**: CLI and WinForms scripts are compatible with both **Windows PowerShell 5.1** and **PowerShell 7+ (`pwsh`)**.
 
 ---
 
 ## 📋 Prerequisites
 
-Before running the scripts, ensure your system meets the following requirements:
+Before running the tools, ensure your system meets the following requirements:
 
 1. **Operating System**: Windows 10 (version 1809 or later) or Windows 11.
 2. **Windows Package Manager (`winget`)**:
-   - Pre-installed on Windows 11 and recent builds of Windows 10 via the **App Installer** package.
+   - Pre-installed on Windows 11 and modern builds of Windows 10 via the **App Installer** package.
    - Verify availability by running:
      ```powershell
      winget --version
      ```
-   - If missing, install **App Installer** from the [Microsoft Store](https://apps.microsoft.com/detail/9nblggh4nns1) or download the latest release from the [winget-cli GitHub Releases](https://github.com/microsoft/winget-cli/releases).
-3. **PowerShell**:
-   - Windows PowerShell 5.1 (built into Windows) or [PowerShell 7+](https://github.com/PowerShell/PowerShell/releases).
-4. **Execution Policy**:
-   - Allow local script execution for the current session:
-     ```powershell
-     Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
-     ```
+   - If missing, install **App Installer** from the [Microsoft Store](https://apps.microsoft.com/detail/9nblggh4nns1) or download the latest release from [winget-cli GitHub Releases](https://github.com/microsoft/winget-cli/releases).
+3. **Node.js & Rust (Optional — for Web / Tauri Desktop App)**:
+   - Node.js 18+ for the web interface (`npm run dev`).
+   - Rust toolchain (`winget install Rustlang.Rustup`) for compiling the standalone Tauri v2 desktop executable (`npm run tauri:build`).
+4. **PowerShell**:
+   - Windows PowerShell 5.1 or [PowerShell 7+](https://github.com/PowerShell/PowerShell/releases).
 
 ---
 
@@ -69,25 +74,55 @@ Before running the scripts, ensure your system meets the following requirements:
 ```
 Winget-Install-Packages/
 ├── packages.json                   # External package catalog (JSON format)
-├── Winget-Install-Packages.ps1     # CLI batch installer with progress indicator
+├── Winget-Install-Packages.ps1     # Headless PowerShell CLI batch installer
 ├── Winget-Install-Packages-GUI.ps1 # Asynchronous WinForms GUI application
-├── todo.md                         # Project roadmap, task tracking, and backlog
+├── server.ts                       # Express + Vite live backend for winget streaming
+├── src/                            # React 19 + TypeScript frontend source
+│   ├── App.tsx                     # Main state, persistence, and execution controller
+│   ├── components/                 # Header, InstallTab, UpdatesTab, ProgressSection, LogViewer, Modals
+│   ├── data/packages.ts            # Default curated catalog & autocomplete suggestions
+│   └── utils/                      # Winget stream client, Tauri bridge, & exit code translator
+├── src-tauri/                      # Tauri v2 native Rust desktop backend
+│   ├── Cargo.toml                  # Rust crate manifest (winget_gui_lib)
+│   ├── tauri.conf.json             # Tauri window and bundler configuration
+│   └── src/                        # Native Rust commands (lib.rs, main.rs)
+├── todo.md                         # Project roadmap, completed milestones, and backlog
 ├── AGENTS.md                       # Agent instructions and workspace documentation
-└── .agents/
-    └── skills/
-        └── winget-package-manager/ # Standard operating procedures & validation skills
+└── README.md                       # Project documentation
 ```
 
 ---
 
 ## 🚀 Quick Start & Usage
 
-### 1. CLI Batch Installer
+### 1. Web & Express Live Interface
 
-The CLI script is ideal for new system setups, cloud images, or unattended provisioning. It automatically detects `packages.json` in the script directory (with embedded fallback), verifies `winget` prerequisites, and supports simulation and logging.
+```bash
+# Install dependencies
+npm install
+
+# Start the live full-stack server on http://localhost:3000
+npm run dev
+```
+
+### 2. Tauri v2 Standalone Desktop App
+
+Build or launch the native Windows desktop application (`.exe` / `.msi`) powered by Rust and WebView2:
+
+```bash
+# Launch desktop app in development mode
+npm run tauri:dev
+
+# Build production Windows installer (.msi / .exe)
+npm run tauri:build
+```
+
+### 3. CLI Batch Installer
+
+The CLI script is ideal for new system setups, cloud images, or unattended provisioning.
 
 ```powershell
-# Standard unattended installation (using modern PowerShell or Windows PowerShell 5.1)
+# Standard unattended installation
 pwsh -ExecutionPolicy Bypass -File .\Winget-Install-Packages.ps1
 
 # Dry-run simulation (no changes made)
@@ -100,90 +135,44 @@ pwsh -ExecutionPolicy Bypass -File .\Winget-Install-Packages.ps1 -Interactive -L
 pwsh -ExecutionPolicy Bypass -File .\Winget-Install-Packages.ps1 -ConfigFile .\my-packages.json
 ```
 
-#### CLI Parameters
-
-| Parameter | Type | Description |
-|---|---|---|
-| `-ConfigFile <path>` | String | Path to a custom JSON package catalog. Defaults to `$PSScriptRoot\packages.json` if present, or embedded fallback. |
-| `-DryRun` / `-WhatIf` | Switch | Simulates the execution without running `winget install`. Previews all generated command lines. |
-| `-LogPath <path>` | String | Logs color-coded console messages and timestamped entries (`[yyyy-MM-dd HH:mm:ss]`) to a text file. |
-| `-Interactive` | Switch | Interactively prompts for which packages to install using ranges (e.g., `1-5`), comma-separated numbers, or `all`. |
-| `-SkipAgreementPrompts` | Switch | Controls whether `--accept-package-agreements` and `--accept-source-agreements` are passed. Defaults to `$true`. Use `-SkipAgreementPrompts:$false` or `-PromptForAgreements` to prompt for agreements. |
-| `-PromptForAgreements` | Switch | Convenience switch to prompt for licenses and source agreements interactively. |
-
-**Execution & Metrics:**
-- Verifies that `winget` is installed and provides remediation steps if missing.
-- Shows live console progress via `Write-Progress` and color-coded status messages.
-- Displays an **Execution Summary** with elapsed runtime, success/failure counts, and detailed failure exit codes.
-- Returns exit code `0` when all commands succeed, or `1` if any fail.
-
----
-
-### 2. Windows Forms GUI
-
-The GUI tool provides full interactive control over package selections and software updates.
+### 4. Windows Forms GUI
 
 ```powershell
-# Launch with Windows PowerShell
+# Launch with Windows PowerShell 5.1 or PowerShell 7+
 powershell -ExecutionPolicy Bypass -File .\Winget-Install-Packages-GUI.ps1
-
-# Or launch with PowerShell 7+
-pwsh -ExecutionPolicy Bypass -File .\Winget-Install-Packages-GUI.ps1
 ```
 
 ---
 
 ## 🖼️ GUI Interface Overview
 
-The GUI application features a dual-tab layout with real-time feedback:
+The **Winget Package Manager** (`v1.0.0`) interface features a dual-pane layout with category accordions, a scrollable real-time log terminal, and a Recharts circular progress gauge:
 
 ```
 +-----------------------------------------------------------------------------------+
-|  Winget Package Manager                                                           |
+|  Winget Package Manager [v1.0.0] [Live System]      [Desktop App] [View Script]   |
 +-----------------------------------------------------------------------------------+
-|  [ Install Packages ]   [ Available Updates ]                                     |
-| +-------------------------------------------------------------------------------+ |
-| | [X] | Package Name       | Package ID                      | Source  | Status | |
-| |-----|--------------------|---------------------------------|---------|--------| |
-| | [x] | 7-Zip              | 7zip.7zip                       | winget  | Ready  | |
-| | [x] | Git                | Git.Git                         | winget  | Ready  | |
-| | [x] | VSCode             | Microsoft.VisualStudioCode      | winget  | Ready  | |
-| | [ ] | Steam              | Valve.Steam                     | winget  | Ready  | |
-| +-------------------------------------------------------------------------------+ |
-|  [ Select All ]  [ Clear All ]                           [ Start Installation ]   |
+|  [ Install Packages (37) ]   [ Available Updates ]                                |
+| +--------------------------------------------------+ +--------------------------+ |
+| | ▼ Development & AI (10/10)         [Deselect All]| | Activity & Log Output    | |
+| |   [x] Git                Git.Git           Ready | | [10:14:02] Initialized   | |
+| |   [x] VSCode             Microsoft.VSCode  Ready | | [10:14:05] Installing... | |
+| | ▼ System Utilities (8/8)           [Deselect All]| | [10:14:15] [SUCCESS] Git | |
+| |   [x] 7-Zip              7zip.7zip         Ready | |                          | |
+| +--------------------------------------------------+ +--------------------------+ |
 |-----------------------------------------------------------------------------------|
-|  Overall Progress: 3 of 15 (20%)                                                  |
-|  [==========================----------------------------------------------------] |
-|  Current task: Installing Git.Git...                                              |
-|  [||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||] |
-|                                                                                   |
-|  Activity & Log Output:                                                           |
-| +-------------------------------------------------------------------------------+ |
-| | [10:14:02] Application initialized. 37 packages loaded.                       | |
-| | [10:14:05] Starting install for 15 package(s).                                 | |
-| | [10:14:07] [1/15] Installing 7-Zip (7zip.7zip)...                             | |
-| | [10:14:15] [SUCCESS] 7-Zip installed successfully.                             | |
-| +-------------------------------------------------------------------------------+ |
-|  Status: Ready                                                  [ Close Window ]  |
+|  ( 20% )  Overall progress: 3 of 15 (20%)  [========----------------------------] |
+|   3/15    Current task: Installing Git.Git [||||||||||||||||||||||||||||||||||||] |
+|  Status: Installing 3 of 15: Git...                               [ Cancel Task ] |
+|  [ Start Install ] [ Scan Updates ] [ Select All ] [ Clear ]     [ Reset Status ] |
 +-----------------------------------------------------------------------------------+
 ```
-
-### Key Controls & Workflow:
-- **Install Tab**:
-  1. Select individual applications using the checkboxes, or click **Select All** / **Clear All**.
-  2. Click **Start Installation** to begin queued installation.
-  3. Track individual status (`Queued` → `Installing` → `Success` / `Failed`) directly in the table.
-- **Updates Tab**:
-  1. Click **Scan for Updates** to query `winget upgrade`.
-  2. Review current installed version against the newest available version.
-  3. Select the desired updates and click **Start Update**.
-- **Live Output Log**: Real-time standard output and diagnostic feedback captured from `winget`.
 
 ---
 
 ## ⚙️ Configuring Packages (`packages.json`)
 
-Package manifests are maintained in [`packages.json`](file:///e:/WindowsPowerShell/Winget-Install-Packages/packages.json) and embedded as defaults in both script files.
+Package manifests are maintained in [`packages.json`](packages.json) and synchronized across the Web/Tauri catalog and PowerShell scripts.
 
 ### Schema Definition
 
@@ -209,20 +198,18 @@ Package manifests are maintained in [`packages.json`](file:///e:/WindowsPowerShe
 
 ### Adding New Packages
 
-1. Verify the package exists in the repository:
+1. Use the **Add Custom Package** button in the GUI (with built-in autocomplete suggestions) or verify in terminal:
    ```powershell
    winget search "<Package Name>"
    winget show --id "<Package.ID>"
    ```
-2. Add the entry to [`packages.json`](file:///e:/WindowsPowerShell/Winget-Install-Packages/packages.json).
-3. Synchronize the entry into the `$configJson` block in both [`Winget-Install-Packages.ps1`](file:///e:/WindowsPowerShell/Winget-Install-Packages/Winget-Install-Packages.ps1) and [`Winget-Install-Packages-GUI.ps1`](file:///e:/WindowsPowerShell/Winget-Install-Packages/Winget-Install-Packages-GUI.ps1).
-4. Run syntax validation to ensure consistency.
+2. Export your updated catalog via **Export JSON** (`packages.json`) or generate a standalone PowerShell script via **View Script**.
 
 ---
 
 ## 📦 Current Package Catalog
 
-The default catalog includes 37 curated tools spanning system utilities, developer tools, media players, and gaming clients:
+The default catalog includes 37 curated tools spanning 6 categories:
 
 | Category | Applications |
 |---|---|
@@ -237,30 +224,28 @@ The default catalog includes 37 curated tools spanning system utilities, develop
 
 ## 🏗️ Architecture & Design
 
-- **Decoupled Asynchronous Execution**:
-  Instead of freezing the UI thread during network-heavy installations, `Winget-Install-Packages-GUI.ps1` uses `System.Diagnostics.Process` with output redirection to temporary log files. WinForms `Timer` components poll exit status and stream logs into the interface.
-- **DPI-Aware WinForms**:
-  Utilizes `[System.Windows.Forms.Application]::EnableVisualStyles()` and dynamic font scaling for clean display across modern high-DPI monitors.
-- **Robust Error Handling**:
-  Captures both standard output and standard error, records exit codes (`$LASTEXITCODE`), and alerts users with clear error logs on failures.
+- **Hybrid Execution Engine (Tauri v2 Rust IPC + Express SSE)**:
+  When running as a native desktop app, `src-tauri/src/lib.rs` spawns `winget` with `CREATE_NO_WINDOW` (`0x08000000`) and streams stdout/stderr lines over Tauri events. When running in web mode on port 3000, `server.ts` streams real-time process output over NDJSON HTTP streams.
+- **Visual Progress Telemetry**:
+  `ProgressSection.tsx` pairs a compact Recharts donut chart (`PieChart`) with linear overall and marquee task bars for clear at-a-glance completion feedback.
+- **Automatic Conflict Resolution**:
+  Automatically detects locked processes (`EpicGamesLauncher.exe`, `EpicWebHelper.exe`, `ffmpeg.exe`) prior to upgrade/install and offers a 1-click **Terminate Process & Retry** workflow if an installer returns an MSI or file-lock error code.
 
 ---
 
-## 🔧 Troubleshooting
+## 🔧 Troubleshooting & Exit Code Remediation
 
-### 1. `winget` is not recognized as an internal or external command
-- Ensure Windows 10/11 is updated.
-- Install or repair **App Installer** from the [Microsoft Store](https://apps.microsoft.com/detail/9nblggh4nns1).
-- Add the winget binary path to your environment variables if needed (`%LOCALAPPDATA%\Microsoft\WindowsApps`).
+| Exit Code (Decimal) | Hex Code | Meaning | Built-in Remediation |
+|---|---|---|---|
+| `2316632137` | `0x8A150049` | `APPINSTALLER_CLI_ERROR_MSI_INSTALL_FAILED` (MSI installer failed, often due to running launcher) | Automatically terminates `EpicGamesLauncher.exe` / `EpicWebHelper.exe` and retries with `--force`. |
+| `2316632151` | `0x8A150057` | `APPINSTALLER_CLI_ERROR_INSTALL_FILE_IN_USE` (Target binary locked by active process) | Terminates active `ffmpeg.exe` / media processes via `taskkill /F /IM` and retries with `--force`. |
+| `-1978335189` | `0x8A15002B` | No applicable upgrade found | Package is already at the latest version. |
 
-### 2. Script execution error (`Running scripts is disabled on this system`)
-- Bypass the execution policy temporarily for the session:
-  ```powershell
-  Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
-  ```
+---
 
-### 3. Administrator privileges (UAC Prompts)
-- Some software installers require administrative rights. It is recommended to run your PowerShell terminal as **Administrator** before launching the scripts to prevent multiple UAC prompts.
+## 🗺️ Roadmap & To-Do
+
+See [`todo.md`](todo.md) for the complete project roadmap, completed v1.0.0 deliverables, and upcoming v1.1.0+ features (including live `winget search` querying, package pinning, and WinGet DSC `.winget` configuration export).
 
 ---
 
@@ -268,17 +253,12 @@ The default catalog includes 37 curated tools spanning system utilities, develop
 
 Contributions, package suggestions, and bug reports are welcome!
 
-### Testing Changes & AST Validation
-Before submitting changes, ensure JSON schemas and PowerShell scripts pass syntax validation:
+```bash
+# Type-check and validate the web/desktop frontend
+npm run lint
 
-```powershell
-# 1. Validate packages.json
-Get-Content .\packages.json -Raw | ConvertFrom-Json | Out-Null
-
-# 2. Validate PowerShell AST Syntax
-$tokens = $null; $errors = $null
-[System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path .\Winget-Install-Packages.ps1), [ref]$tokens, [ref]$errors)
-[System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path .\Winget-Install-Packages-GUI.ps1), [ref]$tokens, [ref]$errors)
+# Build production bundle
+npm run build
 ```
 
 ---

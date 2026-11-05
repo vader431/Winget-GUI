@@ -31,9 +31,12 @@ export const Header: React.FC<HeaderProps> = ({
             <Terminal className="w-5 h-5 text-white" />
           </div>
           <div>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 flex-wrap">
               <h1 className="text-xl font-bold tracking-tight text-white flex items-center gap-2">
-                Winget Package Installer
+                Winget Package Manager
+                <span className="text-[11px] px-2 py-0.5 rounded-full font-mono font-semibold bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
+                  v1.0.0
+                </span>
                 <span className="text-xs px-2 py-0.5 rounded-full font-medium bg-blue-500/20 text-blue-400 border border-blue-500/30">
                   Live System
                 </span>
