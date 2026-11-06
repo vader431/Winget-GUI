@@ -260,7 +260,11 @@ export function App() {
     if (abortControllerRef.current) {
       abortControllerRef.current.abort();
     }
-    fetch('/api/winget/cancel', { method: 'POST' }).catch(() => {});
+    if (isTauriApp()) {
+      cancelTauriExecution().catch(() => {});
+    } else {
+      fetch('/api/winget/cancel', { method: 'POST' }).catch(() => {});
+    }
     setIsBusy(false);
     setCurrentTaskText('Current task: cancelled');
     setStatusText('Task cancelled by user.');
