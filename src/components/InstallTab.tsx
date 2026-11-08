@@ -27,6 +27,7 @@ interface InstallTabProps {
   onToggleCategory?: (category: string, select: boolean) => void;
   onAddPackage: (pkg: PackageItem) => void;
   onRemovePackage: (id: string) => void;
+  onUninstallPackage?: (pkg: PackageItem) => void;
   isBusy: boolean;
 }
 
@@ -74,6 +75,7 @@ export const InstallTab: React.FC<InstallTabProps> = ({
   onToggleCategory,
   onAddPackage,
   onRemovePackage,
+  onUninstallPackage,
   isBusy,
 }) => {
   const [search, setSearch] = useState('');
@@ -245,6 +247,13 @@ export const InstallTab: React.FC<InstallTabProps> = ({
           <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-xs font-medium bg-amber-500/20 text-amber-300 border border-amber-500/30 animate-pulse">
             <span className="w-1.5 h-1.5 rounded-full bg-amber-400"></span>
             Installing...
+          </span>
+        );
+      case 'Uninstalling':
+        return (
+          <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-xs font-medium bg-rose-500/20 text-rose-300 border border-rose-500/30 animate-pulse">
+            <span className="w-1.5 h-1.5 rounded-full bg-rose-400"></span>
+            Uninstalling...
           </span>
         );
       case 'Done':
@@ -471,7 +480,7 @@ export const InstallTab: React.FC<InstallTabProps> = ({
                           <th className="py-2 px-3 font-medium">Package ID</th>
                           <th className="py-2 px-3 font-medium w-24">Source</th>
                           <th className="py-2 px-3 font-medium w-28">Status</th>
-                          <th className="py-2 px-3 font-medium w-12 text-center">Action</th>
+                          <th className="py-2 px-3 font-medium w-20 text-center">Actions</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-800/50 font-mono text-slate-300">
@@ -520,14 +529,28 @@ export const InstallTab: React.FC<InstallTabProps> = ({
                               {getStatusBadge(pkg.status)}
                             </td>
                             <td className="py-2 px-3 text-center" onClick={(e) => e.stopPropagation()}>
-                              <button
-                                onClick={() => onRemovePackage(pkg.id)}
-                                disabled={isBusy}
-                                title="Remove package from catalog"
-                                className="p-1 hover:text-rose-400 text-slate-500 rounded hover:bg-slate-800/80 transition cursor-pointer disabled:opacity-30"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
+                              <div className="flex items-center justify-center gap-1">
+                                {onUninstallPackage && (
+                                  <button
+                                    type="button"
+                                    onClick={() => onUninstallPackage(pkg)}
+                                    disabled={isBusy || pkg.status === 'Uninstalling'}
+                                    title={`Uninstall ${pkg.name} from Windows PC`}
+                                    className="p-1 hover:text-rose-300 text-rose-400/80 rounded hover:bg-rose-950/40 transition cursor-pointer disabled:opacity-30"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={() => onRemovePackage(pkg.id)}
+                                  disabled={isBusy}
+                                  title="Remove from catalog list"
+                                  className="p-1 hover:text-slate-200 text-slate-500 rounded hover:bg-slate-800 transition cursor-pointer disabled:opacity-30"
+                                >
+                                  <X className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
                             </td>
                           </tr>
                         ))}

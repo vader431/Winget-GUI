@@ -26,6 +26,15 @@ pub struct UpdateItem {
     pub source: String,
 }
 
+#[derive(Debug, Serialize, Deserialize)]
+pub struct InstalledItem {
+    pub name: String,
+    pub id: String,
+    pub version: String,
+    pub available: Option<String>,
+    pub source: String,
+}
+
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct LogPayload {
     pub line: String,
@@ -218,6 +227,111 @@ async fn scan_winget_updates() -> Result<Vec<UpdateItem>, String> {
     .map_err(|e| e.to_string())?
 }
 
+/// Scan currently installed software asynchronously using winget list
+#[tauri::command]
+async fn scan_winget_installed() -> Result<Vec<InstalledItem>, String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        let mut cmd = Command::new("winget");
+        cmd.args(["list", "--accept-source-agreements"]);
+        cmd.stdin(Stdio::null());
+        configure_silent_command(&mut cmd);
+
+        let output = cmd.output().map_err(|e| e.to_string())?;
+        let stdout = String::from_utf8_lossy(&output.stdout);
+
+        let mut installed = Vec::new();
+        let lines: Vec<&str> = stdout.lines().collect();
+        let mut header_idx = None;
+
+        for (idx, line) in lines.iter().enumerate() {
+            if line.contains("Name") && line.contains("Id") && line.contains("Version") {
+                header_idx = Some(idx);
+                break;
+            }
+        }
+
+        if let Some(idx) = header_idx {
+            let header = lines[idx];
+            let id_start = header.find("Id").unwrap_or(0);
+            let ver_start = header.find("Version").unwrap_or(id_start);
+            let avail_start = header.find("Available");
+            let src_start = header.find("Source");
+
+            for line in lines.iter().skip(idx + 1) {
+                let trimmed = line.trim();
+                if trimmed.is_empty() || trimmed.starts_with('-') {
+                    continue;
+                }
+                if line.len() <= id_start {
+                    continue;
+                }
+
+                let name = line[..id_start].trim().to_string();
+                let id = if line.len() >= ver_start {
+                    line[id_start..ver_start].trim().to_string()
+                } else {
+                    line[id_start..].trim().to_string()
+                };
+
+                let mut version = String::new();
+                let mut available = None;
+                let mut source = "winget".to_string();
+
+                if let Some(a_start) = avail_start {
+                    if line.len() >= a_start {
+                        version = line[ver_start..a_start].trim().to_string();
+                        if let Some(s_start) = src_start {
+                            if line.len() >= s_start {
+                                let av = line[a_start..s_start].trim().to_string();
+                                if !av.is_empty() {
+                                    available = Some(av);
+                                }
+                                let sc = line[s_start..].trim().to_string();
+                                if !sc.is_empty() {
+                                    source = sc;
+                                }
+                            } else {
+                                let av = line[a_start..].trim().to_string();
+                                if !av.is_empty() {
+                                    available = Some(av);
+                                }
+                            }
+                        }
+                    } else if line.len() >= ver_start {
+                        version = line[ver_start..].trim().to_string();
+                    }
+                } else if let Some(s_start) = src_start {
+                    if line.len() >= s_start {
+                        version = line[ver_start..s_start].trim().to_string();
+                        let sc = line[s_start..].trim().to_string();
+                        if !sc.is_empty() {
+                            source = sc;
+                        }
+                    } else if line.len() >= ver_start {
+                        version = line[ver_start..].trim().to_string();
+                    }
+                } else if line.len() >= ver_start {
+                    version = line[ver_start..].trim().to_string();
+                }
+
+                if !name.is_empty() && (!id.is_empty() || !version.is_empty()) {
+                    installed.push(InstalledItem {
+                        name: name.clone(),
+                        id: if id.is_empty() { name } else { id },
+                        version: if version.is_empty() { "Installed".to_string() } else { version },
+                        available,
+                        source,
+                    });
+                }
+            }
+        }
+
+        Ok(installed)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 /// Run winget install or upgrade command asynchronously with real-time log event streaming
 #[tauri::command]
 async fn execute_winget_stream(
@@ -384,6 +498,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             check_system_status,
             scan_winget_updates,
+            scan_winget_installed,
             execute_winget_stream,
             kill_conflicting_process,
             cancel_winget_execution

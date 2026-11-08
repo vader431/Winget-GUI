@@ -1,5 +1,5 @@
 import React from 'react';
-import { Play, RefreshCw, CheckSquare, Square, XCircle, RotateCcw } from 'lucide-react';
+import { Play, RefreshCw, CheckSquare, Square, XCircle, RotateCcw, Trash2 } from 'lucide-react';
 import { PieChart, Pie, Cell } from 'recharts';
 
 interface ProgressSectionProps {
@@ -8,11 +8,13 @@ interface ProgressSectionProps {
   currentTaskText: string;
   isTaskActive: boolean;
   statusText: string;
-  activeTab: 'install' | 'updates';
+  activeTab: 'install' | 'updates' | 'uninstall';
   isBusy: boolean;
   onStartInstall: () => void;
   onScanUpdates: () => void;
   onStartUpdates: () => void;
+  onStartUninstall?: () => void;
+  onScanInstalled?: () => void;
   onSelectAll: () => void;
   onClearAll: () => void;
   onCancel: () => void;
@@ -30,6 +32,8 @@ export const ProgressSection: React.FC<ProgressSectionProps> = ({
   onStartInstall,
   onScanUpdates,
   onStartUpdates,
+  onStartUninstall,
+  onScanInstalled,
   onSelectAll,
   onClearAll,
   onCancel,
@@ -43,7 +47,7 @@ export const ProgressSection: React.FC<ProgressSectionProps> = ({
     { name: 'Remaining', value: Math.max(0, 100 - overallPercent) },
   ];
 
-  const activeColor = isComplete ? '#10b981' : '#38bdf8';
+  const activeColor = isComplete ? '#10b981' : activeTab === 'uninstall' ? '#f43f5e' : '#38bdf8';
 
   return (
     <div className="bg-slate-900 border border-slate-800 rounded-xl p-4 shadow-xl flex flex-col gap-3.5">
@@ -75,7 +79,7 @@ export const ProgressSection: React.FC<ProgressSectionProps> = ({
           <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
             <span
               className={`text-[11px] font-mono font-bold leading-none ${
-                isComplete ? 'text-emerald-400' : 'text-sky-400'
+                isComplete ? 'text-emerald-400' : activeTab === 'uninstall' ? 'text-rose-400' : 'text-sky-400'
               }`}
             >
               {overallPercent}%
@@ -98,7 +102,11 @@ export const ProgressSection: React.FC<ProgressSectionProps> = ({
             </div>
             <div className="w-full bg-slate-950 rounded-full h-3 p-0.5 border border-slate-800 overflow-hidden">
               <div
-                className="bg-gradient-to-r from-blue-600 to-sky-500 h-full rounded-full transition-all duration-300 ease-out shadow-sm shadow-blue-500/50"
+                className={`h-full rounded-full transition-all duration-300 ease-out shadow-sm ${
+                  activeTab === 'uninstall'
+                    ? 'bg-gradient-to-r from-rose-600 to-amber-500 shadow-rose-500/50'
+                    : 'bg-gradient-to-r from-blue-600 to-sky-500 shadow-blue-500/50'
+                }`}
                 style={{ width: `${overallPercent}%` }}
               />
             </div>
@@ -116,7 +124,7 @@ export const ProgressSection: React.FC<ProgressSectionProps> = ({
             </div>
             <div className="w-full bg-slate-950 rounded-full h-2.5 p-0.5 border border-slate-800 overflow-hidden">
               {isTaskActive ? (
-                <div className="h-full rounded-full bg-sky-500 animate-win-marquee" />
+                <div className={`h-full rounded-full animate-win-marquee ${activeTab === 'uninstall' ? 'bg-rose-500' : 'bg-sky-500'}`} />
               ) : (
                 <div
                   className={`h-full rounded-full ${
@@ -163,7 +171,7 @@ export const ProgressSection: React.FC<ProgressSectionProps> = ({
                 Ctrl+S
               </kbd>
             </button>
-          ) : (
+          ) : activeTab === 'updates' ? (
             <button
               onClick={onStartUpdates}
               disabled={isBusy}
@@ -176,16 +184,29 @@ export const ProgressSection: React.FC<ProgressSectionProps> = ({
                 Ctrl+S
               </kbd>
             </button>
+          ) : (
+            <button
+              onClick={onStartUninstall}
+              disabled={isBusy}
+              title="Start batch uninstallation (Ctrl+S)"
+              className="flex items-center gap-1.5 px-4 py-2 bg-rose-600 hover:bg-rose-500 disabled:opacity-50 text-white text-xs font-semibold rounded-lg shadow-md shadow-rose-600/30 transition cursor-pointer"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              <span>Start Uninstall</span>
+              <kbd className="hidden sm:inline-block ml-1 px-1.5 py-0.5 text-[10px] font-mono bg-rose-700/80 text-rose-100 rounded border border-rose-400/30">
+                Ctrl+S
+              </kbd>
+            </button>
           )}
 
           <button
-            onClick={onScanUpdates}
+            onClick={activeTab === 'uninstall' ? (onScanInstalled || onScanUpdates) : onScanUpdates}
             disabled={isBusy}
-            title="Scan system for available updates (Ctrl+F)"
+            title={activeTab === 'uninstall' ? "Scan installed software on system (Ctrl+F)" : "Scan system for available updates (Ctrl+F)"}
             className="flex items-center gap-1.5 px-3.5 py-2 bg-slate-800 hover:bg-slate-700 disabled:opacity-50 text-slate-200 text-xs font-medium rounded-lg border border-slate-700 transition cursor-pointer"
           >
-            <RefreshCw className="w-3.5 h-3.5 text-sky-400" />
-            <span>Scan Updates</span>
+            <RefreshCw className={`w-3.5 h-3.5 ${activeTab === 'uninstall' ? 'text-rose-400' : 'text-sky-400'}`} />
+            <span>{activeTab === 'uninstall' ? 'Scan Installed' : 'Scan Updates'}</span>
             <kbd className="hidden sm:inline-block ml-1 px-1.5 py-0.5 text-[10px] font-mono bg-slate-900 text-slate-400 rounded border border-slate-700">
               Ctrl+F
             </kbd>

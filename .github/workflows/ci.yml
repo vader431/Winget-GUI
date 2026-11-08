@@ -1,0 +1,180 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint-and-build:
+    name: Web Frontend & Express Backend
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Type-check and Lint (tsc --noEmit)
+        run: npm run lint
+
+      - name: Build production bundle
+        run: npm run build
+
+  validate-scripts-and-catalog:
+    name: PowerShell AST & Catalog Validation
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Validate packages.json against public/packages.schema.json
+        run: |
+          node -e '
+            const fs = require("fs");
+            const schema = JSON.parse(fs.readFileSync("public/packages.schema.json", "utf8"));
+            const data = JSON.parse(fs.readFileSync("packages.json", "utf8"));
+
+            const itemSchema = schema.definitions.packageItem;
+            const idProps = itemSchema.properties.id;
+            const nameProps = itemSchema.properties.name;
+            const allowedSources = itemSchema.properties.source.enum;
+            const allowedCategories = itemSchema.properties.category.enum;
+            const allowedItemKeys = new Set(Object.keys(itemSchema.properties));
+            const allowedRootKeys = new Set(Object.keys(schema.properties));
+            const idRegex = new RegExp(idProps.pattern);
+
+            for (const key of Object.keys(data)) {
+              if (!allowedRootKeys.has(key)) {
+                throw new Error(`Unexpected root property "${key}" in packages.json`);
+              }
+            }
+
+            if (!Array.isArray(data.packages) || data.packages.length < (schema.properties.packages.minItems || 1)) {
+              throw new Error("packages.json must contain a non-empty packages array");
+            }
+
+            const seenIds = new Set();
+            for (const [idx, pkg] of data.packages.entries()) {
+              for (const reqField of itemSchema.required) {
+                if (typeof pkg[reqField] !== "string" || !pkg[reqField].trim()) {
+                  throw new Error(`Package at index ${idx} is missing required string field "${reqField}": ${JSON.stringify(pkg)}`);
+                }
+              }
+
+              for (const key of Object.keys(pkg)) {
+                if (!allowedItemKeys.has(key)) {
+                  throw new Error(`Package "${pkg.id}" contains unsupported property "${key}" not allowed by public/packages.schema.json`);
+                }
+              }
+
+              if (pkg.id.length < idProps.minLength || pkg.id.length > idProps.maxLength || !idRegex.test(pkg.id)) {
+                throw new Error(`Package at index ${idx} has invalid id "${pkg.id}" (must match ${idProps.pattern})`);
+              }
+
+              if (pkg.name.length < nameProps.minLength || pkg.name.length > nameProps.maxLength) {
+                throw new Error(`Package "${pkg.id}" has invalid name length`);
+              }
+
+              if (pkg.source !== undefined && !allowedSources.includes(pkg.source)) {
+                throw new Error(`Package "${pkg.id}" has invalid source "${pkg.source}". Allowed: ${allowedSources.join(", ")}`);
+              }
+
+              if (pkg.category !== undefined && !allowedCategories.includes(pkg.category)) {
+                throw new Error(`Package "${pkg.id}" has invalid category "${pkg.category}".`);
+              }
+
+              const normalizedId = pkg.id.toLowerCase();
+              if (seenIds.has(normalizedId)) {
+                throw new Error(`Duplicate package ID detected in packages.json: "${pkg.id}"`);
+              }
+              seenIds.add(normalizedId);
+            }
+
+            console.log(`[PASS] Validated ${data.packages.length} packages in packages.json against public/packages.schema.json.`);
+          '
+
+      - name: Validate PowerShell AST & Test-Json Schema
+        shell: pwsh
+        run: |
+          if (-not (Test-Json -Path 'packages.json' -SchemaFile 'public/packages.schema.json')) {
+            Write-Error 'packages.json failed PowerShell Test-Json validation against public/packages.schema.json'
+            exit 1
+          }
+          Write-Host ' [PASS] PowerShell Test-Json schema check passed for packages.json.' -ForegroundColor Green
+
+          $scripts = @(
+            'Winget-Install-Packages.ps1',
+            'Winget-Install-Packages-GUI.ps1'
+          )
+
+          $hasErrors = $false
+          foreach ($script in $scripts) {
+            if (-not (Test-Path $script)) {
+              Write-Error "Script not found: $script"
+              $hasErrors = $true
+              continue
+            }
+
+            $tokens = $null
+            $errors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile(
+              (Resolve-Path $script),
+              [ref]$tokens,
+              [ref]$errors
+            ) | Out-Null
+
+            if ($errors -and $errors.Count -gt 0) {
+              Write-Error "Syntax errors detected in $script :"
+              foreach ($err in $errors) {
+                Write-Host "  Line $($err.Extent.StartLineNumber): $($err.Message)" -ForegroundColor Red
+              }
+              $hasErrors = $true
+            } else {
+              Write-Host " [PASS] $script syntax valid (0 AST errors)." -ForegroundColor Green
+            }
+          }
+
+          if ($hasErrors) {
+            exit 1
+          }
+
+  check-tauri:
+    name: Tauri Desktop Rust Check
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Rust cache
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: './src-tauri -> target'
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Cargo check (Tauri)
+        working-directory: ./src-tauri
+        run: cargo check

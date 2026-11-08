@@ -1,13 +1,14 @@
 # Winget Package Manager 🚀
 
 [![Version](https://img.shields.io/badge/Version-1.0.0-informational.svg)](package.json)
+[![CI](https://github.com/microsoft/winget-pkgs/actions/workflows/ci.yml/badge.svg)](.github/workflows/ci.yml)
 [![PowerShell](https://img.shields.io/badge/PowerShell-5.1%20%7C%207%2B-blue.svg?logo=powershell)](https://github.com/PowerShell/PowerShell)
 [![Tauri](https://img.shields.io/badge/Tauri-v2.0-FFC131.svg?logo=tauri&logoColor=white)](https://v2.tauri.app/)
 [![Platform](https://img.shields.io/badge/Platform-Windows%2010%20%7C%2011-0078D6.svg?logo=windows)](https://www.microsoft.com/windows)
 [![Package Manager](https://img.shields.io/badge/Manager-winget-4D90FE.svg)](https://learn.microsoft.com/windows/package-manager/winget/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
-A comprehensive automation toolset and desktop application for batch installing and updating software on Windows machines using the official **Windows Package Manager** (`winget`). Includes a **React + Tauri v2 Native Desktop GUI**, a **Full-Stack Web Interface**, a **Windows Forms GUI**, and a headless **PowerShell CLI batch installer**.
+A comprehensive automation toolset and desktop application for batch installing, updating, and uninstalling software on Windows machines using the official **Windows Package Manager** (`winget`). Includes a **React + Tauri v2 Native Desktop GUI**, a **Full-Stack Web Interface**, a **Windows Forms GUI**, and a headless **PowerShell CLI batch installer**.
 
 ---
 
@@ -22,11 +23,13 @@ A comprehensive automation toolset and desktop application for batch installing 
   - [3. CLI Batch Installer](#3-cli-batch-installer)
   - [4. Windows Forms GUI](#4-windows-forms-gui)
 - [GUI Interface Overview](#-gui-interface-overview)
+- [Keyboard Shortcuts](#-keyboard-shortcuts)
 - [Configuring Packages (`packages.json`)](#-configuring-packages-packagesjson)
   - [Schema Definition](#schema-definition)
   - [Adding New Packages](#adding-new-packages)
 - [Current Package Catalog](#-current-package-catalog)
 - [Architecture & Design](#-architecture--design)
+- [CI/CD Pipeline (GitHub Actions)](#-cicd-pipeline-github-actions)
 - [Troubleshooting & Exit Code Remediation](#-troubleshooting--exit-code-remediation)
 - [Roadmap & To-Do](#-roadmap--to-do)
 - [Contributing](#-contributing)
@@ -37,12 +40,14 @@ A comprehensive automation toolset and desktop application for batch installing 
 ## ✨ Features
 
 - ⚡ **Live Unattended Execution**: Installs and upgrades curated software silently with `--silent`, `--accept-package-agreements`, `--accept-source-agreements`, and `--force` support.
+- 🗑️ **Uninstall Tab (`winget uninstall`)**: Live scanning of installed packages (`winget list`), single-click or batch uninstallation, source filtering (`winget` vs. `msstore`), and standalone uninstaller script export.
 - 🖥️ **Modern Interactive GUI (Web & Tauri v2 Desktop)**:
   - **Accordion Category Grouping**: Organizes packages by category (*Development & AI*, *Browsers & Internet*, *System Utilities*, *Media & Creation*, *Gaming & Launchers*, *AI Assistants*) with per-category counters and bulk toggles.
   - **Custom Package Autocomplete**: Built-in search suggestions and instant autocomplete when adding custom Winget or Microsoft Store packages.
   - **Automatic Persistence**: Saves custom package additions, removals, and checkbox selections automatically to `localStorage` with 1-click default catalog restoration.
   - **Updates Tab**: One-click scan for out-of-date software (`winget upgrade --include-unknown`), version comparison (Installed vs. Available), and targeted upgrades.
   - **Visual Progress Telemetry**: Integrated Recharts circular progress gauge alongside overall percentage and active task marquee bars, plus a fixed-height scrollable live log viewer.
+  - **Global Keyboard Shortcuts**: Complete keyboard navigation for power users (`Ctrl+S`, `Ctrl+F`, `Ctrl+R`, `Ctrl+1/2/3`, `Esc`).
   - **Smart Conflict & Exit Code Remediation**: Translates Winget hex exit codes (`0x8A150049` / `2316632137` MSI failure, `0x8A150057` / `2316632151` file in use) and automatically terminates conflicting background processes (e.g., `EpicGamesLauncher.exe`, `ffmpeg.exe`) before retrying.
 - 📦 **Multi-Source Support**: Native support for standard community manifests (`winget`) and Microsoft Store apps (`msstore`).
 - 🔄 **Cross-Version PowerShell Support**: CLI and WinForms scripts are compatible with both **Windows PowerShell 5.1** and **PowerShell 7+ (`pwsh`)**.
@@ -149,35 +154,50 @@ powershell -ExecutionPolicy Bypass -File .\Winget-Install-Packages-GUI.ps1
 The **Winget Package Manager** (`v1.0.0`) interface features a dual-pane layout with category accordions, a scrollable real-time log terminal, and a Recharts circular progress gauge:
 
 ```
-+-----------------------------------------------------------------------------------+
-|  Winget Package Manager [v1.0.0] [Live System]      [Desktop App] [View Script]   |
-+-----------------------------------------------------------------------------------+
-|  [ Install Packages (37) ]   [ Available Updates ]                                |
-| +--------------------------------------------------+ +--------------------------+ |
-| | ▼ Development & AI (10/10)         [Deselect All]| | Activity & Log Output    | |
-| |   [x] Git                Git.Git           Ready | | [10:14:02] Initialized   | |
-| |   [x] VSCode             Microsoft.VSCode  Ready | | [10:14:05] Installing... | |
-| | ▼ System Utilities (8/8)           [Deselect All]| | [10:14:15] [SUCCESS] Git | |
-| |   [x] 7-Zip              7zip.7zip         Ready | |                          | |
-| +--------------------------------------------------+ +--------------------------+ |
-|-----------------------------------------------------------------------------------|
-|  ( 20% )  Overall progress: 3 of 15 (20%)  [========----------------------------] |
-|   3/15    Current task: Installing Git.Git [||||||||||||||||||||||||||||||||||||] |
-|  Status: Installing 3 of 15: Git...                               [ Cancel Task ] |
-|  [ Start Install ] [ Scan Updates ] [ Select All ] [ Clear ]     [ Reset Status ] |
-+-----------------------------------------------------------------------------------+
++---------------------------------------------------------------------------------------------------+
+|  Winget Package Manager [v1.0.0] [Live System]      [Desktop App] [View Script] [Export/Import]   |
++---------------------------------------------------------------------------------------------------+
+|  [ Install Packages (37) ]   [ Available Updates ]   [ Uninstall Packages ]                       |
+| +--------------------------------------------------+ +------------------------------------------+ |
+| | ▼ Development & AI (10/10)         [Deselect All]| | Activity & Log Output                    | |
+| |   [x] Git                Git.Git           Ready | | [10:14:02] Initialized                   | |
+| |   [x] VSCode             Microsoft.VSCode  Ready | | [10:14:05] Installing...                 | |
+| | ▼ System Utilities (8/8)           [Deselect All]| | [10:14:15] [SUCCESS] Git                 | |
+| |   [x] 7-Zip              7zip.7zip         Ready | |                                          | |
+| +--------------------------------------------------+ +------------------------------------------+ |
+|---------------------------------------------------------------------------------------------------|
+|  ( 20% )  Overall progress: 3 of 15 (20%)  [========--------------------------------------------] |
+|   3/15    Current task: Installing Git.Git [||||||||||||||||||||||||||||||||||||||||||||||||||||] |
+|  Status: Installing 3 of 15: Git...                                               [ Cancel Task ] |
+|  [ Start Install ] [ Scan Updates ] [ Select All ] [ Clear ]                     [ Reset Status ] |
++---------------------------------------------------------------------------------------------------+
 ```
+
+---
+
+## ⌨️ Keyboard Shortcuts
+
+| Shortcut | Action | Scope / Context |
+|---|---|---|
+| `Ctrl+S` / `Cmd+S` | **Start Execution** | Starts batch installation, upgrade, or uninstallation based on active tab |
+| `Ctrl+F` / `Cmd+F` | **Run Scan** | Scans out-of-date updates (Updates tab) or installed packages (Uninstall tab) |
+| `Ctrl+R` / `Cmd+R` | **Reset Status** | Clears task counters and restores package statuses to `Ready` |
+| `Ctrl+1` | **Switch to Install Tab** | Switches view to package installation catalog |
+| `Ctrl+2` | **Switch to Updates Tab** | Switches view to system upgradable packages |
+| `Ctrl+3` | **Switch to Uninstall Tab** | Switches view to installed system software list |
+| `Escape` | **Close Modal** | Dismisses Script Preview, Settings, or Desktop Build modal |
 
 ---
 
 ## ⚙️ Configuring Packages (`packages.json`)
 
-Package manifests are maintained in [`packages.json`](packages.json) and synchronized across the Web/Tauri catalog and PowerShell scripts.
+Package manifests are maintained in [`packages.json`](packages.json), validated against [`public/packages.schema.json`](public/packages.schema.json), and synchronized across the Web/Tauri catalog and PowerShell scripts.
 
-### Schema Definition
+### Schema Definition (`public/packages.schema.json`)
 
 ```json
 {
+  "$schema": "./public/packages.schema.json",
   "packages": [
     {
       "id": "Vendor.PackageName",
@@ -192,9 +212,10 @@ Package manifests are maintained in [`packages.json`](packages.json) and synchro
 }
 ```
 
-- **`id`** *(string, required)*: The unique winget package identifier (e.g., `Git.Git`) or Microsoft Store 12-character ID (e.g., `9PLM9XGG6VKS`).
+- **`id`** *(string, required, pattern `^[A-Za-z0-9._+-]+$`)*: The unique winget package identifier (e.g., `Git.Git`) or Microsoft Store 12-character ID (e.g., `9PLM9XGG6VKS`).
 - **`name`** *(string, required)*: User-friendly label displayed in the GUI and log outputs.
-- **`source`** *(string, optional)*: Set to `"msstore"` for Microsoft Store apps. Omit for standard `winget` repository entries.
+- **`source`** *(string, optional, enum `["winget", "msstore"]`)*: Set to `"msstore"` for Microsoft Store apps. Omit for standard `winget` repository entries.
+- **`category`** *(string, optional)*: Optional category classification used in the GUI.
 
 ### Adding New Packages
 
@@ -230,6 +251,27 @@ The default catalog includes 37 curated tools spanning 6 categories:
   `ProgressSection.tsx` pairs a compact Recharts donut chart (`PieChart`) with linear overall and marquee task bars for clear at-a-glance completion feedback.
 - **Automatic Conflict Resolution**:
   Automatically detects locked processes (`EpicGamesLauncher.exe`, `EpicWebHelper.exe`, `ffmpeg.exe`) prior to upgrade/install and offers a 1-click **Terminate Process & Retry** workflow if an installer returns an MSI or file-lock error code.
+
+---
+
+## 🚀 CI/CD Pipeline (GitHub Actions)
+
+The repository includes production-ready GitHub Actions workflows located in [`.github/workflows/`](.github/workflows/):
+
+### 1. Unified Main Pipeline (`main.yml`) & Continuous Integration (`ci.yml`)
+Triggered on pushes to `main`, pull requests, and version tags (`v*`):
+- **Dependencies & Linting**: Executes `npm install` and `npm run lint` (`tsc --noEmit`).
+- **JSON Schema Validation (`ajv-cli`)**: Validates `packages.json` against `public/packages.schema.json` using `npx ajv-cli validate -s public/packages.schema.json -d packages.json --spec=draft7`.
+- **Web Frontend Build**: Compiles the React 19 + TypeScript production bundle (`npm run build`).
+- **PowerShell Syntax & AST Validation**: Validates `Winget-Install-Packages.ps1` and `Winget-Install-Packages-GUI.ps1` using the PowerShell Abstract Syntax Tree (`[System.Management.Automation.Language.Parser]`).
+- **Tauri Native Crate Check**: Runs `cargo check` inside `src-tauri` on `windows-latest`.
+
+### 2. Multi-Target Release Packaging (`main.yml` / `release.yml`)
+Triggers automatically on version tags matching `v*` (e.g., `v1.0.0`):
+- Builds production Windows desktop installers (`.msi` and `.exe`) using `tauri-apps/tauri-action@v0`.
+- Generates SHA-256 checksums (`checksums-sha256.txt`) for all installer artifacts.
+- Packages portable release bundles containing `Winget-Install-Packages.ps1`, `Winget-Install-Packages-GUI.ps1`, and `packages.json`.
+- Publishes automated GitHub Releases with release notes and downloadable assets.
 
 ---
 

@@ -1,4 +1,5 @@
 {
+  "$schema": "./public/packages.schema.json",
   "packages": [
     {
       "id": "7zip.7zip",

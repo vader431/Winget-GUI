@@ -17,8 +17,11 @@ This document tracks completed milestones, active engineering tasks, and planned
 - [x] **Custom Package Autocomplete**: Live suggestions and instant search autocomplete when adding custom Winget or Microsoft Store packages.
 - [x] **Persistent Catalog State (`localStorage`)**: Automatic saving and restoration of added, removed, and toggled packages across reloads, plus 1-click default catalog restore.
 - [x] **Visual Progress Telemetry**: Integrated Recharts circular progress gauge alongside dual linear progress bars in `ProgressSection`.
+- [x] **Global Keyboard Shortcuts**: Quick navigation and workflow hotkeys (`Ctrl+S` for start, `Ctrl+F` for scan, `Ctrl+R` for reset, `Ctrl+1/2/3` for tab switching, `Esc` for modals).
+- [x] **Uninstall Tab & Live Execution (`winget uninstall`)**: Scan installed system packages (`winget list`), single-click or batch uninstallation, and exportable `Winget-Uninstall-Packages.ps1` script generation.
+- [x] **GitHub CI/CD Automation Workflows**: Automated linting, Vite build, PowerShell AST syntax verification, `packages.json` validation (`ci.yml`), and automated multi-asset GitHub Releases (`release.yml`).
 - [x] **MSI & Process Lock Remediation**: Automated detection, human-readable hex error translation (`0x8A150049` for Epic Games Launcher, `0x8A150057` for FFmpeg), and 1-click conflicting process termination (`taskkill`) + retry.
-- [x] **Tauri v2 Native Desktop Application (`src-tauri`)**: Standalone native Windows desktop executable (`.exe` / `.msi`) using Rust IPC commands (`check_system_status`, `scan_winget_updates`, `execute_winget_stream`, `kill_conflicting_process`).
+- [x] **Tauri v2 Native Desktop Application (`src-tauri`)**: Standalone native Windows desktop executable (`.exe` / `.msi`) using Rust IPC commands (`check_system_status`, `scan_winget_updates`, `scan_winget_installed`, `execute_winget_stream`, `kill_conflicting_process`).
 
 ---
 
@@ -33,7 +36,6 @@ This document tracks completed milestones, active engineering tasks, and planned
 
 ## 🔮 Future Enhancements (v1.2.0+)
 
-- [ ] **Uninstall Tab (`winget uninstall`)**: Scan installed system packages and support batch silent uninstallation.
 - [ ] **System Restore Point Creation**: Optional pre-install hook to create a Windows System Restore Point before running large batch installations or upgrades.
 - [ ] **Winget Configure (`.winget` DSC) Export**: Export selected packages and system settings as a WinGet Configuration YAML file (`configuration.winget`).
 - [ ] **Dark / Light / System Theme Switcher**: Customizable UI themes while preserving high-contrast readability.

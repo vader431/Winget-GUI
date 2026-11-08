@@ -1,0 +1,82 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://winget-package-manager.local/packages.schema.json",
+  "title": "Winget Package Manager Catalog Schema",
+  "description": "Schema for validating the packages.json software catalog used by Winget Package Manager CLI, WinForms GUI, Web GUI, and Tauri Desktop App.",
+  "type": "object",
+  "required": [
+    "packages"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "type": "string",
+      "description": "Path or URI to the JSON Schema definition."
+    },
+    "packages": {
+      "type": "array",
+      "description": "List of Windows packages to install, upgrade, or manage via winget.",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "$ref": "#/definitions/packageItem"
+      }
+    }
+  },
+  "definitions": {
+    "packageItem": {
+      "type": "object",
+      "required": [
+        "id",
+        "name"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "title": "Package Identifier",
+          "description": "Official Winget package identifier (e.g., 'Git.Git', 'Microsoft.VisualStudioCode') or 12-character Microsoft Store product ID (e.g., '9PLM9XGG6VKS').",
+          "minLength": 2,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9._+-]+$"
+        },
+        "name": {
+          "type": "string",
+          "title": "Display Name",
+          "description": "Human-readable application name displayed in the GUI and CLI progress output.",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "source": {
+          "type": "string",
+          "title": "Package Source Repository",
+          "description": "Optional package source repository. Defaults to 'winget' when omitted; use 'msstore' for Microsoft Store packages.",
+          "enum": [
+            "winget",
+            "msstore"
+          ],
+          "default": "winget"
+        },
+        "category": {
+          "type": "string",
+          "title": "Package Category",
+          "description": "Optional category grouping used in the interactive GUI.",
+          "enum": [
+            "Development & AI",
+            "Browsers & Internet",
+            "System Utilities",
+            "Media & Creation",
+            "Gaming & Launchers",
+            "AI Assistants",
+            "Security & Privacy",
+            "Communication & Social",
+            "Cloud & Backup",
+            "Office & Productivity",
+            "Virtualization & Containers",
+            "Runtime & Frameworks"
+          ]
+        }
+      }
+    }
+  }
+}

@@ -1,18 +1,19 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { PackageItem, UpdatePackageItem, LogEntry, InstallOptions, SystemStatus } from './types';
+import { PackageItem, UpdatePackageItem, InstalledPackageItem, LogEntry, InstallOptions, SystemStatus } from './types';
 import { INITIAL_PACKAGES } from './data/packages';
-import { executeLiveWingetStream, terminateProcess } from './utils/winget';
+import { executeLiveWingetStream, terminateProcess, scanInstalledPackages } from './utils/winget';
 import { translateWingetExitCode } from './utils/wingetErrorCodes';
 import { isTauriApp, checkTauriSystemStatus, scanTauriUpdates, cancelTauriExecution } from './utils/tauriBridge';
 import { Header } from './components/Header';
 import { InstallTab } from './components/InstallTab';
 import { UpdatesTab } from './components/UpdatesTab';
+import { UninstallTab } from './components/UninstallTab';
 import { LogViewer } from './components/LogViewer';
 import { ProgressSection } from './components/ProgressSection';
 import { ScriptPreviewModal } from './components/ScriptPreviewModal';
 import { OptionsModal } from './components/OptionsModal';
 import { DesktopBuildModal } from './components/DesktopBuildModal';
-import { PackageCheck, Layers, AlertCircle, RefreshCw, XCircle, Check } from 'lucide-react';
+import { PackageCheck, Layers, Trash2, AlertCircle, RefreshCw, XCircle, Check } from 'lucide-react';
 
 const STORAGE_KEY = 'winget_gui_package_list_v1';
 
@@ -50,7 +51,8 @@ export function App() {
   }, [packages]);
 
   const [updates, setUpdates] = useState<UpdatePackageItem[]>([]);
-  const [activeTab, setActiveTab] = useState<'install' | 'updates'>('install');
+  const [installedPackages, setInstalledPackages] = useState<InstalledPackageItem[]>([]);
+  const [activeTab, setActiveTab] = useState<'install' | 'updates' | 'uninstall'>('install');
   const [systemStatus, setSystemStatus] = useState<SystemStatus | null>(null);
 
   const [logs, setLogs] = useState<LogEntry[]>([
@@ -179,9 +181,15 @@ export function App() {
       });
   }, []);
 
-  const handleTabChange = (tab: 'install' | 'updates') => {
+  const handleTabChange = (tab: 'install' | 'updates' | 'uninstall') => {
     setActiveTab(tab);
-    setStatusText(tab === 'install' ? 'Install tab ready.' : 'Updates tab ready.');
+    setStatusText(
+      tab === 'install'
+        ? 'Install tab ready.'
+        : tab === 'updates'
+        ? 'Updates tab ready.'
+        : 'Uninstall tab ready.'
+    );
   };
 
   const handleTogglePackage = (id: string) => {
@@ -193,6 +201,12 @@ export function App() {
   const handleToggleUpdate = (id: string) => {
     setUpdates((prev) =>
       prev.map((up) => (up.id === id ? { ...up, checked: !up.checked } : up))
+    );
+  };
+
+  const handleToggleInstalled = (id: string) => {
+    setInstalledPackages((prev) =>
+      prev.map((pkg) => (pkg.id === id ? { ...pkg, checked: !pkg.checked } : pkg))
     );
   };
 
@@ -220,22 +234,27 @@ export function App() {
   const handleSelectAll = () => {
     if (activeTab === 'install') {
       setPackages((prev) => prev.map((p) => ({ ...p, checked: true })));
-    } else {
+    } else if (activeTab === 'updates') {
       setUpdates((prev) => prev.map((u) => ({ ...u, checked: true })));
+    } else {
+      setInstalledPackages((prev) => prev.map((i) => ({ ...i, checked: true })));
     }
   };
 
   const handleClearAll = () => {
     if (activeTab === 'install') {
       setPackages((prev) => prev.map((p) => ({ ...p, checked: false })));
-    } else {
+    } else if (activeTab === 'updates') {
       setUpdates((prev) => prev.map((u) => ({ ...u, checked: false })));
+    } else {
+      setInstalledPackages((prev) => prev.map((i) => ({ ...i, checked: false })));
     }
   };
 
   const handleResetStatus = () => {
     setPackages((prev) => prev.map((p) => ({ ...p, status: 'Ready' })));
     setUpdates((prev) => prev.map((u) => ({ ...u, status: 'Ready' })));
+    setInstalledPackages((prev) => prev.map((i) => ({ ...i, status: 'Ready' })));
     setCompletedOperations(0);
     setTotalOperations(0);
     setCurrentTaskText('Current task: idle');
@@ -514,10 +533,187 @@ export function App() {
     setIsBusy(false);
     abortControllerRef.current = null;
 
-    if (!abortController.signal.aborted) {
+      if (!abortController.signal.aborted) {
       setCurrentTaskText('Current task: done');
       setStatusText(`Upgrade run finished: ${succeeded} updated, ${failed} failed.`);
       addLog(`Batch update completed: ${succeeded} upgraded, ${failed} failed.`, 'INFO');
+    }
+  };
+
+  // Run Real Live Installed Packages Scan (Tauri Desktop or Express backend)
+  const handleScanInstalled = async () => {
+    setIsScanning(true);
+    setCurrentTaskText('Current task: querying winget list');
+    setStatusText('Running live scan for installed packages...');
+    addLog('Executing `winget list --accept-source-agreements` on live host...', 'INFO');
+
+    try {
+      const data = await scanInstalledPackages();
+
+      setIsScanning(false);
+      setCurrentTaskText('Current task: idle');
+
+      if (!data.wingetAvailable) {
+        setStatusText(data.error || 'Winget is not available on this host.');
+        addLog(data.error || 'Live scan requires Windows Package Manager.', 'WARNING');
+        return;
+      }
+
+      if (data.packages && data.packages.length > 0) {
+        setInstalledPackages(
+          data.packages.map((item) => ({
+            ...item,
+            checked: false,
+            status: 'Ready',
+          }))
+        );
+        setStatusText(`Scan complete: Found ${data.packages.length} installed package(s).`);
+        addLog(`Scan complete: Found ${data.packages.length} installed package(s) on system.`, 'SUCCESS');
+      } else {
+        setInstalledPackages([]);
+        setStatusText('No packages found or empty winget list.');
+        addLog('Winget reported 0 installed packages.', 'INFO');
+      }
+    } catch (err: any) {
+      setIsScanning(false);
+      setCurrentTaskText('Current task: scan error');
+      setStatusText(`Scan failed: ${err.message}`);
+      addLog(`Error querying winget installed list: ${err.message}`, 'ERROR');
+    }
+  };
+
+  // Run Real Live Batch Uninstall
+  const handleStartUninstall = async () => {
+    const selected = installedPackages.filter((p) => p.checked);
+    if (selected.length === 0) {
+      setStatusText('Scan installed packages, then select at least one to uninstall.');
+      addLog('No packages selected for uninstallation.', 'WARNING');
+      return;
+    }
+
+    const abortController = new AbortController();
+    abortControllerRef.current = abortController;
+
+    setIsBusy(true);
+    setCompletedOperations(0);
+    setTotalOperations(selected.length);
+    setCurrentTaskText('Current task: initializing live uninstall');
+    addLog(`Starting live uninstallation for ${selected.length} package(s)...`, 'WARNING');
+
+    setInstalledPackages((prev) =>
+      prev.map((item) => ({
+        ...item,
+        status: item.checked ? 'Queued' : 'Skipped',
+      }))
+    );
+
+    let succeeded = 0;
+    let failed = 0;
+
+    for (let i = 0; i < selected.length; i++) {
+      if (abortController.signal.aborted) break;
+
+      const currentPkg = selected[i];
+      const taskNum = i + 1;
+      const total = selected.length;
+
+      setInstalledPackages((prev) =>
+        prev.map((p) => (p.id === currentPkg.id ? { ...p, status: 'Uninstalling' } : p))
+      );
+
+      setCurrentTaskText(`Current task: ${taskNum} of ${total} - Uninstalling ${currentPkg.name}`);
+      setStatusText(`Uninstalling ${taskNum} of ${total}: ${currentPkg.name}...`);
+      addLog(`[${taskNum}/${total}] Launching winget uninstall for ${currentPkg.name} (${currentPkg.id})...`, 'WARNING');
+
+      const result = await executeLiveWingetStream(
+        'uninstall',
+        currentPkg,
+        options,
+        (line, level) => addLog(line, level),
+        abortController.signal
+      );
+
+      if (abortController.signal.aborted) break;
+
+      if (result.success) {
+        succeeded++;
+        setInstalledPackages((prev) =>
+          prev.map((p) => (p.id === currentPkg.id ? { ...p, status: 'Done' } : p))
+        );
+        addLog(`[SUCCESS] ${currentPkg.name} uninstalled successfully.`, 'SUCCESS');
+      } else {
+        failed++;
+        const errorInfo = translateWingetExitCode(result.exitCode, currentPkg.id);
+        setInstalledPackages((prev) =>
+          prev.map((p) => (p.id === currentPkg.id ? { ...p, status: 'Failed' } : p))
+        );
+        addLog(
+          `[FAILED] Uninstallation for ${currentPkg.name} finished with exit code ${result.exitCode} (${errorInfo.hex}): ${errorInfo.title}`,
+          'ERROR',
+          [errorInfo.description, ...errorInfo.remediation]
+        );
+      }
+
+      setCompletedOperations(i + 1);
+    }
+
+    setIsBusy(false);
+    abortControllerRef.current = null;
+
+    if (!abortController.signal.aborted) {
+      setCurrentTaskText('Current task: done');
+      setStatusText(`Uninstall run finished: ${succeeded} uninstalled, ${failed} failed.`);
+      addLog(`Batch uninstall completed: ${succeeded} removed, ${failed} failed.`, 'INFO');
+    }
+  };
+
+  // Single package uninstallation (invoked directly from InstallTab or UninstallTab)
+  const handleUninstallSinglePackage = async (pkg: { id: string; name: string; source?: string }) => {
+    setIsBusy(true);
+    setCurrentTaskText(`Uninstalling: ${pkg.name}...`);
+    setStatusText(`Uninstalling ${pkg.name}...`);
+    addLog(`Launching winget uninstall for ${pkg.name} (${pkg.id})...`, 'WARNING');
+
+    // Update statuses across both lists if present
+    setPackages((prev) =>
+      prev.map((p) => (p.id === pkg.id ? { ...p, status: 'Uninstalling' } : p))
+    );
+    setInstalledPackages((prev) =>
+      prev.map((p) => (p.id === pkg.id ? { ...p, status: 'Uninstalling' } : p))
+    );
+
+    const result = await executeLiveWingetStream(
+      'uninstall',
+      pkg,
+      options,
+      (line, level) => addLog(line, level)
+    );
+
+    setIsBusy(false);
+
+    if (result.success) {
+      addLog(`[SUCCESS] ${pkg.name} uninstalled successfully!`, 'SUCCESS');
+      setStatusText(`${pkg.name} uninstalled.`);
+      setPackages((prev) =>
+        prev.map((p) => (p.id === pkg.id ? { ...p, status: 'Ready' } : p))
+      );
+      setInstalledPackages((prev) =>
+        prev.map((p) => (p.id === pkg.id ? { ...p, status: 'Done' } : p))
+      );
+    } else {
+      const errorInfo = translateWingetExitCode(result.exitCode, pkg.id);
+      addLog(
+        `[UNINSTALL FAILED] ${pkg.name} exited with code ${result.exitCode} (${errorInfo.hex}): ${errorInfo.title}`,
+        'ERROR',
+        [errorInfo.description, ...errorInfo.remediation]
+      );
+      setStatusText(`Uninstall failed for ${pkg.name}.`);
+      setPackages((prev) =>
+        prev.map((p) => (p.id === pkg.id ? { ...p, status: 'Failed' } : p))
+      );
+      setInstalledPackages((prev) =>
+        prev.map((p) => (p.id === pkg.id ? { ...p, status: 'Failed' } : p))
+      );
     }
   };
 
@@ -602,6 +798,7 @@ export function App() {
   // Export packages.json
   const handleExportJson = () => {
     const data = {
+      $schema: './public/packages.schema.json',
       packages: packages.map((p) => {
         const item: Record<string, string> = { id: p.id, name: p.name };
         if (p.source && p.source !== 'winget') item.source = p.source;
@@ -615,7 +812,7 @@ export function App() {
     a.download = 'packages.json';
     a.click();
     URL.revokeObjectURL(url);
-    addLog('Exported current package catalog to packages.json.', 'INFO');
+    addLog('Exported current package catalog to packages.json (linked to public/packages.schema.json).', 'INFO');
   };
 
   // Import packages.json
@@ -628,22 +825,35 @@ export function App() {
       try {
         const content = event.target?.result as string;
         const parsed = JSON.parse(content);
-        if (parsed && Array.isArray(parsed.packages)) {
+        if (parsed && Array.isArray(parsed.packages) && parsed.packages.length > 0) {
+          const idRegex = /^[A-Za-z0-9._+-]+$/;
+          for (const [idx, pkg] of parsed.packages.entries()) {
+            if (!pkg.id || typeof pkg.id !== 'string' || !idRegex.test(pkg.id)) {
+              throw new Error(`Invalid or missing "id" at index ${idx} (does not match packages.schema.json pattern)`);
+            }
+            if (!pkg.name || typeof pkg.name !== 'string') {
+              throw new Error(`Invalid or missing "name" for package "${pkg.id}"`);
+            }
+            if (pkg.source && pkg.source !== 'winget' && pkg.source !== 'msstore') {
+              throw new Error(`Unsupported "source" ("${pkg.source}") for package "${pkg.id}". Expected "winget" or "msstore".`);
+            }
+          }
+
           const imported: PackageItem[] = parsed.packages.map((pkg: any) => ({
-            id: pkg.id || 'unknown.id',
-            name: pkg.name || pkg.id || 'Unnamed',
+            id: pkg.id,
+            name: pkg.name,
             source: pkg.source,
-            category: 'System Utilities',
+            category: pkg.category || 'System Utilities',
             checked: true,
             status: 'Ready',
           }));
           setPackages(imported);
-          addLog(`Successfully imported ${imported.length} packages from JSON file.`, 'SUCCESS');
+          addLog(`Successfully validated and imported ${imported.length} packages from JSON file.`, 'SUCCESS');
         } else {
-          addLog('JSON file missing "packages" array schema.', 'ERROR');
+          addLog('JSON file failed validation: must contain a non-empty "packages" array.', 'ERROR');
         }
       } catch (err: any) {
-        addLog(`Failed to parse imported JSON file: ${err.message}`, 'ERROR');
+        addLog(`Schema validation failed for imported JSON file: ${err.message}`, 'ERROR');
       }
     };
     reader.readAsText(file);
@@ -662,8 +872,10 @@ export function App() {
     showDesktopBuild,
     handleStartInstall,
     handleStartUpdates,
+    handleStartUninstall,
     handleResetStatus,
     handleScanUpdates,
+    handleScanInstalled,
     handleTabChange,
   });
 
@@ -677,13 +889,15 @@ export function App() {
       showDesktopBuild,
       handleStartInstall,
       handleStartUpdates,
+      handleStartUninstall,
       handleResetStatus,
       handleScanUpdates,
+      handleScanInstalled,
       handleTabChange,
     };
   });
 
-  // Global Keyboard Shortcuts: Ctrl+S (Start), Ctrl+R (Reset), Ctrl+F (Scan Updates), Ctrl+1/2 (Switch Tabs), Escape (Close Modal)
+  // Global Keyboard Shortcuts: Ctrl+S (Start), Ctrl+R (Reset), Ctrl+F (Scan Updates/Installed), Ctrl+1/2/3 (Switch Tabs), Escape (Close Modal)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       const state = shortcutHandlersRef.current;
@@ -725,16 +939,19 @@ export function App() {
         if (key === 's') {
           e.preventDefault();
           if (!state.isBusy) {
-            addLog(
-              `[Shortcut Ctrl+S] Triggered ${
-                state.activeTab === 'install' ? 'Start Install' : 'Start Update'
-              }.`,
-              'INFO'
-            );
+            const actionLabel =
+              state.activeTab === 'install'
+                ? 'Start Install'
+                : state.activeTab === 'updates'
+                ? 'Start Update'
+                : 'Start Uninstall';
+            addLog(`[Shortcut Ctrl+S] Triggered ${actionLabel}.`, 'INFO');
             if (state.activeTab === 'install') {
               state.handleStartInstall();
-            } else {
+            } else if (state.activeTab === 'updates') {
               state.handleStartUpdates();
+            } else {
+              state.handleStartUninstall();
             }
           }
         } else if (key === 'r') {
@@ -746,11 +963,16 @@ export function App() {
         } else if (key === 'f') {
           e.preventDefault();
           if (!state.isBusy && !state.isScanning) {
-            addLog('[Shortcut Ctrl+F] Triggered Scan Updates.', 'INFO');
-            if (state.activeTab !== 'updates') {
-              state.handleTabChange('updates');
+            if (state.activeTab === 'uninstall') {
+              addLog('[Shortcut Ctrl+F] Triggered Scan Installed Packages.', 'INFO');
+              state.handleScanInstalled();
+            } else {
+              addLog('[Shortcut Ctrl+F] Triggered Scan Updates.', 'INFO');
+              if (state.activeTab !== 'updates') {
+                state.handleTabChange('updates');
+              }
+              state.handleScanUpdates();
             }
-            state.handleScanUpdates();
           }
         } else if (key === '1') {
           e.preventDefault();
@@ -758,6 +980,9 @@ export function App() {
         } else if (key === '2') {
           e.preventDefault();
           state.handleTabChange('updates');
+        } else if (key === '3') {
+          e.preventDefault();
+          state.handleTabChange('uninstall');
         }
       }
     };
@@ -826,6 +1051,27 @@ export function App() {
                 Ctrl+2
               </kbd>
             </button>
+
+            <button
+              onClick={() => handleTabChange('uninstall')}
+              title="Switch to Uninstall Packages tab (Ctrl+3)"
+              className={`flex items-center gap-2 px-4 py-2.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
+                activeTab === 'uninstall'
+                  ? 'bg-rose-600 text-white shadow-md shadow-rose-600/30 ring-1 ring-rose-500/50'
+                  : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'
+              }`}
+            >
+              <Trash2 className="w-4 h-4" />
+              <span>Uninstall Packages</span>
+              {installedPackages.length > 0 && (
+                <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-rose-500/20 text-rose-300 font-bold border border-rose-500/30">
+                  {installedPackages.length}
+                </span>
+              )}
+              <kbd className="hidden md:inline-block ml-0.5 px-1.5 py-0.2 text-[10px] font-mono rounded bg-black/25 text-slate-300 border border-white/10">
+                Ctrl+3
+              </kbd>
+            </button>
           </div>
 
           <div className="hidden lg:flex items-center gap-3 text-[11px] text-slate-400">
@@ -835,7 +1081,7 @@ export function App() {
             </span>
             <span className="flex items-center gap-1">
               <kbd className="px-1.5 py-0.5 font-mono text-[10px] bg-slate-900 text-slate-300 rounded border border-slate-800">Ctrl+F</kbd>
-              <span>Scan Updates</span>
+              <span>Scan</span>
             </span>
             <span className="flex items-center gap-1">
               <kbd className="px-1.5 py-0.5 font-mono text-[10px] bg-slate-900 text-slate-300 rounded border border-slate-800">Ctrl+R</kbd>
@@ -896,14 +1142,24 @@ export function App() {
                 onToggleCategory={handleToggleCategory}
                 onAddPackage={handleAddPackage}
                 onRemovePackage={handleRemovePackage}
+                onUninstallPackage={handleUninstallSinglePackage}
                 isBusy={isBusy}
               />
-            ) : (
+            ) : activeTab === 'updates' ? (
               <UpdatesTab
                 updates={updates}
                 isScanning={isScanning}
                 onScanUpdates={handleScanUpdates}
                 onToggleUpdate={handleToggleUpdate}
+                isBusy={isBusy}
+              />
+            ) : (
+              <UninstallTab
+                installedPackages={installedPackages}
+                isScanning={isScanning}
+                onScanInstalled={handleScanInstalled}
+                onToggleInstalled={handleToggleInstalled}
+                onUninstallSingle={handleUninstallSinglePackage}
                 isBusy={isBusy}
               />
             )}
@@ -927,6 +1183,8 @@ export function App() {
           onStartInstall={handleStartInstall}
           onScanUpdates={handleScanUpdates}
           onStartUpdates={handleStartUpdates}
+          onScanInstalled={handleScanInstalled}
+          onStartUninstall={handleStartUninstall}
           onSelectAll={handleSelectAll}
           onClearAll={handleClearAll}
           onCancel={handleCancelOperation}

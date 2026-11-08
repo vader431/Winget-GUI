@@ -1,7 +1,12 @@
 import React, { useState } from 'react';
 import { PackageItem, InstallOptions } from '../types';
-import { generatePowerShellScript, getWingetInstallCommand } from '../utils/winget';
-import { Copy, Download, X, Check, Terminal, FileCode } from 'lucide-react';
+import {
+  generatePowerShellScript,
+  generatePowerShellUninstallScript,
+  getWingetInstallCommand,
+  getWingetUninstallCommand,
+} from '../utils/winget';
+import { Copy, Download, X, Check, Terminal, FileCode, Trash2 } from 'lucide-react';
 
 interface ScriptPreviewModalProps {
   isOpen: boolean;
@@ -16,7 +21,7 @@ export const ScriptPreviewModal: React.FC<ScriptPreviewModalProps> = ({
   selectedPackages,
   options,
 }) => {
-  const [tab, setTab] = useState<'script' | 'cli'>('script');
+  const [tab, setTab] = useState<'script' | 'cli' | 'uninstall'>('script');
   const [copied, setCopied] = useState(false);
 
   if (!isOpen) return null;
@@ -25,8 +30,10 @@ export const ScriptPreviewModal: React.FC<ScriptPreviewModalProps> = ({
   const cliContent = selectedPackages
     .map((p) => getWingetInstallCommand(p, options))
     .join('\n');
+  const uninstallContent = generatePowerShellUninstallScript(selectedPackages, options);
 
-  const activeContent = tab === 'script' ? scriptContent : cliContent;
+  const activeContent =
+    tab === 'script' ? scriptContent : tab === 'cli' ? cliContent : uninstallContent;
 
   const handleCopy = async () => {
     try {
@@ -39,7 +46,12 @@ export const ScriptPreviewModal: React.FC<ScriptPreviewModalProps> = ({
   };
 
   const handleDownload = () => {
-    const filename = tab === 'script' ? 'Winget-Install-Packages.ps1' : 'winget-commands.bat';
+    const filename =
+      tab === 'script'
+        ? 'Winget-Install-Packages.ps1'
+        : tab === 'uninstall'
+        ? 'Winget-Uninstall-Packages.ps1'
+        : 'winget-commands.bat';
     const blob = new Blob([activeContent], { type: 'text/plain;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -84,7 +96,18 @@ export const ScriptPreviewModal: React.FC<ScriptPreviewModalProps> = ({
             }`}
           >
             <Terminal className="w-3.5 h-3.5" />
-            <span>PowerShell Script (.ps1)</span>
+            <span>Install Script (.ps1)</span>
+          </button>
+          <button
+            onClick={() => setTab('uninstall')}
+            className={`flex items-center gap-1.5 px-3 py-2 text-xs font-medium border-b-2 transition cursor-pointer ${
+              tab === 'uninstall'
+                ? 'border-rose-500 text-rose-400'
+                : 'border-transparent text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            <Trash2 className="w-3.5 h-3.5 text-rose-400" />
+            <span>Uninstall Script (.ps1)</span>
           </button>
           <button
             onClick={() => setTab('cli')}

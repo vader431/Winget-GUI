@@ -40,6 +40,102 @@ export function getWingetUpgradeCommand(pkg: UpdatePackageItem, options: Install
   return parts.join(' ');
 }
 
+export function getWingetUninstallCommand(pkg: { id: string; source?: string }, options: InstallOptions): string {
+  const parts: string[] = ['winget', 'uninstall', '--id', `"${pkg.id}"`];
+  if (options.silent) {
+    parts.push('--silent');
+  }
+  if (options.acceptAgreements) {
+    parts.push('--accept-source-agreements');
+  }
+  if (options.force) {
+    parts.push('--force');
+  }
+  if (pkg.source && pkg.source !== 'winget') {
+    parts.push('--source', pkg.source);
+  }
+  return parts.join(' ');
+}
+
+export function generatePowerShellUninstallScript(
+  packages: Array<{ id: string; name: string; source?: string }>,
+  options: InstallOptions
+): string {
+  const pkgListJson = JSON.stringify(
+    {
+      packages: packages.map((p) => {
+        const item: Record<string, string> = { id: p.id, name: p.name };
+        if (p.source && p.source !== 'winget') item.source = p.source;
+        return item;
+      }),
+    },
+    null,
+    2
+  );
+
+  const silentFlag = options.silent ? ", '--silent'" : '';
+  const agreeFlags = options.acceptAgreements ? ", '--accept-source-agreements'" : '';
+  const forceFlag = options.force ? ", '--force'" : '';
+
+  return [
+    '# ============================================================',
+    '# Winget Batch Uninstallation Script (Live Execution)',
+    '# Generated from Winget Package Manager',
+    `# Date: ${new Date().toISOString()}`,
+    `# Total Packages: ${packages.length}`,
+    '# ============================================================',
+    '',
+    "$ErrorActionPreference = 'Stop'",
+    'Write-Host "Checking for Windows Package Manager (winget)..." -ForegroundColor Cyan',
+    '',
+    "if (-not (Get-Command -Name 'winget' -ErrorAction SilentlyContinue)) {",
+    '    Write-Error "Windows Package Manager (winget) is not installed or not in PATH."',
+    '    exit 1',
+    '}',
+    '',
+    "$configJson = @'",
+    pkgListJson,
+    "'@",
+    '',
+    '$config = $configJson | ConvertFrom-Json',
+    '$total = $config.packages.Count',
+    '$succeeded = 0',
+    '$failed = 0',
+    '',
+    'Write-Host "Starting batch uninstallation of $total package(s)..." -ForegroundColor Yellow',
+    'Write-Host ""',
+    '',
+    'for ($i = 0; $i -lt $total; $i++) {',
+    '    $pkg = $config.packages[$i]',
+    '    $num = $i + 1',
+    '    Write-Host "[$num/$total] Uninstalling $($pkg.name) ($($pkg.id))..." -ForegroundColor Yellow',
+    `    $args = @('uninstall', '--id', $pkg.id${silentFlag}${agreeFlags}${forceFlag})`,
+    "    if ($pkg.PSObject.Properties.Name -contains 'source' -and $pkg.source -and $pkg.source -ne 'winget') {",
+    "        $args += @('--source', $pkg.source)",
+    '    }',
+    '',
+    '    try {',
+    '        & winget @args',
+    '        if ($LASTEXITCODE -eq 0) {',
+    '            Write-Host "  [OK] $($pkg.name) uninstalled successfully." -ForegroundColor Green',
+    '            $succeeded++',
+    '        } else {',
+    '            Write-Host "  [FAIL] $($pkg.name) returned exit code $LASTEXITCODE." -ForegroundColor Red',
+    '            $failed++',
+    '        }',
+    '    } catch {',
+    '        Write-Host "  [ERROR] $($_.Exception.Message)" -ForegroundColor Red',
+    '        $failed++',
+    '    }',
+    '    Write-Host ""',
+    '}',
+    '',
+    'Write-Host "============================================================" -ForegroundColor Cyan',
+    'Write-Host "Completed: $succeeded succeeded, $failed failed out of $total total." -ForegroundColor Cyan',
+    'Write-Host "============================================================" -ForegroundColor Cyan',
+  ].join('\n');
+}
+
 export function generatePowerShellScript(packages: PackageItem[], options: InstallOptions): string {
   const pkgListJson = JSON.stringify(
     {
@@ -143,7 +239,7 @@ export async function terminateProcess(processName: string): Promise<boolean> {
  * Execute real winget command on live system (Tauri desktop native or Express SSE stream)
  */
 export async function executeLiveWingetStream(
-  type: 'install' | 'upgrade',
+  type: 'install' | 'upgrade' | 'uninstall',
   pkg: { id: string; name: string; source?: string },
   options: InstallOptions,
   onLog: (line: string, level: 'INFO' | 'SUCCESS' | 'WARNING' | 'ERROR', details?: string[]) => void,
@@ -156,10 +252,13 @@ export async function executeLiveWingetStream(
 
   // Otherwise, use live Express backend with Server-Sent Events (SSE)
   return new Promise((resolve) => {
-    const url = new URL(
-      type === 'install' ? '/api/winget/stream/install' : '/api/winget/stream/upgrade',
-      window.location.origin
-    );
+    const endpoint =
+      type === 'install'
+        ? '/api/winget/stream/install'
+        : type === 'upgrade'
+        ? '/api/winget/stream/upgrade'
+        : '/api/winget/stream/uninstall';
+    const url = new URL(endpoint, window.location.origin);
     url.searchParams.set('id', pkg.id);
     if (pkg.source) url.searchParams.set('source', pkg.source);
     url.searchParams.set('silent', options.silent ? 'true' : 'false');
@@ -208,5 +307,22 @@ export async function executeLiveWingetStream(
       resolve({ success: false, exitCode: 1 });
     };
   });
+}
+
+/**
+ * Scan currently installed applications using winget list
+ */
+export async function scanInstalledPackages(): Promise<{
+  wingetAvailable: boolean;
+  packages: Array<{ name: string; id: string; version: string; available?: string; source: string }>;
+  error?: string;
+}> {
+  if (isTauriApp()) {
+    const { scanTauriInstalled } = await import('./tauriBridge');
+    return scanTauriInstalled();
+  }
+
+  const res = await fetch('/api/winget/installed');
+  return res.json();
 }
 

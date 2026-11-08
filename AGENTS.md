@@ -15,13 +15,19 @@
 
 ```
 Winget-Install-Packages/
+├── .github/workflows/              # Automated GitHub Actions CI/CD workflows
+│   ├── main.yml                    # Unified CI/CD pipeline (main branch + v* tags, ajv-cli)
+│   ├── ci.yml                      # CI: Web build, lint, PS AST check, package schema
+│   └── release.yml                 # Release: Automated Windows installer builds on tags
+├── public/
+│   └── packages.schema.json        # Formal JSON Schema Draft-07 for packages.json
 ├── packages.json                   # External package list definition (JSON format)
 ├── Winget-Install-Packages.ps1     # CLI automation script with progress bar
 ├── Winget-Install-Packages-GUI.ps1 # WinForms GUI with Install and Update tabs
 ├── server.ts                       # Express + Vite live backend on port 3000
 ├── src/                            # React + TypeScript + Tailwind UI components
 │   ├── App.tsx                     # Application state, localStorage persistence, live execution
-│   ├── components/                 # Header, InstallTab, UpdatesTab, ProgressSection (Recharts), LogViewer
+│   ├── components/                 # Header, InstallTab, UpdatesTab, UninstallTab, ProgressSection, LogViewer
 │   ├── data/packages.ts            # Curated package catalog & autocomplete suggestions
 │   └── utils/                      # Winget streaming, Tauri IPC bridge, exit code translation
 ├── src-tauri/                      # Tauri v2 native Rust desktop application
@@ -34,11 +40,12 @@ Winget-Install-Packages/
 
 ## Files and Components
 
-### 1. `packages.json`
-- **Purpose**: Defines standard software packages to install.
+### 1. `packages.json` & `public/packages.schema.json`
+- **Purpose**: Defines standard software packages to install and enforces schema structure (`required: ["id", "name"]`, `additionalProperties: false`, ID regex pattern, and `source` enum `["winget", "msstore"]`).
 - **Schema**:
   ```json
   {
+    "$schema": "./public/packages.schema.json",
     "packages": [
       {
         "id": "Vendor.PackageName",
@@ -53,9 +60,11 @@ Winget-Install-Packages/
 - **Purpose**: Modern interactive desktop and web interface for `winget`.
 - **Key Features**:
   - **Header**: Displays **Winget Package Manager** with the `v1.0.0` version badge, live host status indicator, and quick actions (Desktop App, View Script, Export/Import JSON, Settings).
-  - **Install Tab (`InstallTab.tsx`)**: Groups packages by `category` in collapsible accordions, provides search filtering, and includes an "Add Custom Package" modal with live autocomplete suggestions.
+  - **Install Tab (`InstallTab.tsx`)**: Groups packages by `category` in collapsible accordions, provides search filtering, individual package uninstallation, and an "Add Custom Package" modal with live autocomplete suggestions.
   - **Updates Tab (`UpdatesTab.tsx`)**: Scans the system via `winget upgrade --include-unknown` and allows selective batch upgrading.
+  - **Uninstall Tab (`UninstallTab.tsx`)**: Scans installed system packages via `winget list --accept-source-agreements` with source pills (`All`, `winget`, `msstore`), individual single-click uninstallation with confirmation dialog, and batch uninstallation.
   - **Progress Section (`ProgressSection.tsx`)**: Integrates a clean **Recharts circular progress bar** (`PieChart`) alongside linear overall and active-task marquee progress bars.
+  - **Global Keyboard Shortcuts**: Complete accessibility via `Ctrl+S` (Start), `Ctrl+F` (Scan), `Ctrl+R` (Reset), `Ctrl+1/2/3` (Tab switching), and `Escape` (Dismiss modal).
   - **Scrollable Log Viewer (`LogViewer.tsx`)**: Fixed-height scrollable real-time console output with severity badges and error remediation hints.
   - **Error Code Translation (`wingetErrorCodes.ts`)**: Translates MSI/file-lock errors (`0x8A150049` / `2316632137` and `0x8A150057` / `2316632151`) and provides 1-click process termination + retry.
 

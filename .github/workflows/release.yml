@@ -1,0 +1,75 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+
+permissions:
+  contents: write
+
+jobs:
+  build-tauri-release:
+    name: Build & Release Windows Standalone Installer
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Rust cache
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: './src-tauri -> target'
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build Tauri Desktop Application (.msi / .exe)
+        run: npm run tauri:build
+
+      - name: Prepare Release Artifacts & Generate Checksums
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path ./release-artifacts | Out-Null
+          
+          # Locate built msi and exe installers
+          $bundlePath = "src-tauri/target/release/bundle"
+          $files = Get-ChildItem -Path $bundlePath -Recurse -Include *.msi,*.exe | Where-Object { $_.FullName -notmatch '\\deps\\' -and $_.FullName -notmatch '\\build\\' }
+          
+          if ($files.Count -eq 0) {
+            Write-Error "No installer artifacts found under $bundlePath"
+            exit 1
+          }
+
+          foreach ($file in $files) {
+            Copy-Item -Path $file.FullName -Destination "./release-artifacts/$($file.Name)" -Force
+            Write-Host "Collected artifact: $($file.Name)"
+          }
+
+          # Generate SHA256 checksums
+          Get-ChildItem -Path ./release-artifacts -File | ForEach-Object {
+            $hash = (Get-FileHash -Path $_.FullName -Algorithm SHA256).Hash
+            "$hash  $($_.Name)" | Out-File -FilePath ./release-artifacts/SHA256SUMS.txt -Append -Encoding utf8
+          }
+
+          Get-Content ./release-artifacts/SHA256SUMS.txt
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            ./release-artifacts/*
+          generate_release_notes: true
+          draft: false
+          prerelease: false
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

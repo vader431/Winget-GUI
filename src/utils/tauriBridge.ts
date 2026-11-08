@@ -60,6 +60,33 @@ export async function scanTauriUpdates(): Promise<{
   }
 }
 
+export async function scanTauriInstalled(): Promise<{
+  wingetAvailable: boolean;
+  packages: Array<{ name: string; id: string; version: string; available?: string; source: string }>;
+  error?: string;
+}> {
+  if (!isTauriApp()) {
+    throw new Error('Not running inside Tauri desktop app');
+  }
+
+  const { invoke } = await import('@tauri-apps/api/core');
+  try {
+    const packages = await invoke<
+      Array<{ name: string; id: string; version: string; available?: string; source: string }>
+    >('scan_winget_installed');
+    return {
+      wingetAvailable: true,
+      packages,
+    };
+  } catch (err: any) {
+    return {
+      wingetAvailable: false,
+      packages: [],
+      error: err?.message || String(err),
+    };
+  }
+}
+
 export async function killConflictingProcessTauri(processName: string): Promise<boolean> {
   if (!isTauriApp()) return false;
   try {
@@ -86,7 +113,7 @@ export async function cancelTauriExecution(): Promise<boolean> {
 }
 
 export async function executeTauriStream(
-  operationType: 'install' | 'upgrade',
+  operationType: 'install' | 'upgrade' | 'uninstall',
   pkg: { id: string; name: string; source?: string },
   options: InstallOptions,
   onLog: (line: string, level: 'INFO' | 'SUCCESS' | 'WARNING' | 'ERROR') => void,

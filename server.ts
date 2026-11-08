@@ -246,6 +246,148 @@ function parseWingetUpgradeOutput(output: string) {
   return updates;
 }
 
+// Helper to parse winget list tabular output for installed applications
+function parseWingetListOutput(output: string) {
+  const lines = output.split(/\r?\n/);
+  let headerIndex = -1;
+
+  for (let i = 0; i < lines.length; i++) {
+    if (/^\s*Name\s+Id\s+Version/i.test(lines[i])) {
+      headerIndex = i;
+      break;
+    }
+  }
+
+  if (headerIndex < 0) {
+    return [];
+  }
+
+  const header = lines[headerIndex];
+  const idStart = header.indexOf('Id');
+  const versionStart = header.indexOf('Version');
+  const availableStart = header.indexOf('Available');
+  const sourceStart = header.indexOf('Source');
+  const packages: Array<{
+    name: string;
+    id: string;
+    version: string;
+    available?: string;
+    source: string;
+  }> = [];
+
+  for (let i = headerIndex + 1; i < lines.length; i++) {
+    const line = lines[i];
+    if (!line || !line.trim() || /^\s*-+\s*$/.test(line)) {
+      continue;
+    }
+
+    if (line.length <= idStart) {
+      continue;
+    }
+
+    const name = line.substring(0, idStart).trim();
+    let id = '';
+    let version = '';
+    let available = '';
+    let source = '';
+
+    if (versionStart > idStart && line.length >= idStart) {
+      id = line.substring(idStart, Math.min(line.length, versionStart)).trim();
+    }
+
+    if (availableStart > 0 && availableStart > versionStart && line.length >= versionStart) {
+      version = line.substring(versionStart, Math.min(line.length, availableStart)).trim();
+      if (sourceStart > 0 && sourceStart > availableStart && line.length >= availableStart) {
+        available = line.substring(availableStart, Math.min(line.length, sourceStart)).trim();
+        if (line.length >= sourceStart) {
+          source = line.substring(sourceStart).trim();
+        }
+      } else if (line.length >= availableStart) {
+        available = line.substring(availableStart).trim();
+      }
+    } else if (sourceStart > 0 && sourceStart > versionStart && line.length >= versionStart) {
+      version = line.substring(versionStart, Math.min(line.length, sourceStart)).trim();
+      if (line.length >= sourceStart) {
+        source = line.substring(sourceStart).trim();
+      }
+    } else if (line.length >= versionStart) {
+      version = line.substring(versionStart).trim();
+    }
+
+    if (name && (id || version)) {
+      packages.push({
+        name,
+        id: id || name,
+        version: version || 'Installed',
+        available: available || undefined,
+        source: source || 'winget',
+      });
+    }
+  }
+
+  return packages;
+}
+
+// Scan Installed Applications Endpoint (Real Winget Execution)
+app.get('/api/winget/installed', async (req: Request, res: Response) => {
+  const isWindows = process.platform === 'win32';
+  const { available } = await checkWingetAvailable();
+
+  if (!available) {
+    return res.status(200).json({
+      success: false,
+      wingetAvailable: false,
+      isWindows,
+      packages: [],
+      error: isWindows
+        ? 'Windows Package Manager (winget) was not found in PATH.'
+        : `Winget is only available on Windows systems (Current host: ${process.platform}). Use the generated PowerShell script on Windows.`,
+    });
+  }
+
+  try {
+    const proc = spawn('winget', ['list', '--accept-source-agreements'], {
+      shell: true,
+    });
+
+    let stdout = '';
+    let stderr = '';
+
+    proc.stdout.on('data', (data) => {
+      stdout += data.toString();
+    });
+
+    proc.stderr.on('data', (data) => {
+      stderr += data.toString();
+    });
+
+    proc.on('close', (code) => {
+      const packages = parseWingetListOutput(stdout);
+      res.json({
+        success: code === 0,
+        exitCode: code,
+        wingetAvailable: true,
+        packages,
+        rawOutput: stdout || stderr,
+      });
+    });
+
+    proc.on('error', (err) => {
+      res.status(500).json({
+        success: false,
+        error: err.message,
+        packages: [],
+      });
+    });
+  } catch (err: any) {
+    res.status(500).json({
+      success: false,
+      error: err.message,
+      packages: [],
+    });
+  }
+});
+
 // 3. Scan Updates Endpoint (Real Winget Execution)
 app.get('/api/winget/scan', async (req: Request, res: Response) => {
   const isWindows = process.platform === 'win32';
@@ -610,7 +752,148 @@ app.get('/api/winget/stream/upgrade', async (req: Request, res: Response) => {
   }
 });
 
-// 6. Cancel Active Process
+// 6. Live Streaming Uninstall Endpoint (SSE)
+app.get('/api/winget/stream/uninstall', async (req: Request, res: Response) => {
+  const { id, source, silent, acceptAgreements, force, closeConflicting, overrideArgs } = req.query as Record<string, string>;
+
+  if (!id) {
+    res.status(400).send('Missing package id');
+    return;
+  }
+
+  res.setHeader('Content-Type', 'text/event-stream');
+  res.setHeader('Cache-Control', 'no-cache');
+  res.setHeader('Connection', 'keep-alive');
+  res.flushHeaders();
+
+  const sendEvent = (data: Record<string, any>) => {
+    res.write(`data: ${JSON.stringify(data)}\n\n`);
+  };
+
+  const isWindows = process.platform === 'win32';
+  const { available } = await checkWingetAvailable();
+
+  if (!available) {
+    sendEvent({
+      type: 'log',
+      level: 'ERROR',
+      line: isWindows
+        ? 'Windows Package Manager (winget) was not found in PATH on this system.'
+        : `Live winget uninstall requires Windows (Current server runtime: ${process.platform}).`,
+    });
+    sendEvent({ type: 'exit', code: 1, success: false });
+    res.end();
+    return;
+  }
+
+  // Auto-close conflicting processes if requested (e.g. EpicGamesLauncher.exe, ffmpeg.exe)
+  if (closeConflicting !== 'false') {
+    const lowerId = id.toLowerCase();
+    if (lowerId.includes('epicgames')) {
+      sendEvent({
+        type: 'log',
+        level: 'INFO',
+        line: 'Checking and terminating background EpicGamesLauncher.exe to prevent MSI lock...',
+      });
+      await terminateProcess('EpicGamesLauncher.exe');
+      await terminateProcess('EpicWebHelper.exe');
+    } else if (lowerId.includes('ffmpeg')) {
+      sendEvent({
+        type: 'log',
+        level: 'INFO',
+        line: 'Checking and terminating background ffmpeg.exe to prevent portable file lock...',
+      });
+      await terminateProcess('ffmpeg.exe');
+    }
+  }
+
+  const args = ['uninstall', '--id', id];
+  if (silent !== 'false') {
+    args.push('--silent');
+  }
+  if (acceptAgreements !== 'false') {
+    args.push('--accept-source-agreements');
+  }
+  if (force === 'true') {
+    args.push('--force');
+  }
+  if (source && source !== 'winget') {
+    args.push('--source', source);
+  }
+  if (overrideArgs && overrideArgs.trim()) {
+    args.push('--override', overrideArgs.trim());
+  }
+
+  sendEvent({
+    type: 'log',
+    level: 'INFO',
+    line: `Executing live system command: winget ${args.join(' ')}`,
+  });
+
+  try {
+    const child = spawn('winget', args, {
+      shell: true,
+    });
+    activeChildProcess = child;
+
+    child.stdout.on('data', (chunk) => {
+      const text = chunk.toString();
+      const lines = text.split(/\r?\n/).filter((l: string) => l.trim().length > 0);
+      for (const line of lines) {
+        sendEvent({ type: 'log', level: 'INFO', line });
+      }
+    });
+
+    child.stderr.on('data', (chunk) => {
+      const text = chunk.toString();
+      const lines = text.split(/\r?\n/).filter((l: string) => l.trim().length > 0);
+      for (const line of lines) {
+        sendEvent({ type: 'log', level: 'WARNING', line });
+      }
+    });
+
+    child.on('close', (code) => {
+      activeChildProcess = null;
+      if (code === 0) {
+        sendEvent({
+          type: 'log',
+          level: 'SUCCESS',
+          line: `Package ${id} uninstalled successfully with exit code 0.`,
+        });
+        sendEvent({ type: 'exit', code: 0, success: true });
+      } else {
+        const { diagnosis, tips } = diagnoseWingetExitCode(code, id);
+        sendEvent({
+          type: 'log',
+          level: 'ERROR',
+          line: `Uninstall of ${id} failed with exit code ${code} (${diagnosis})`,
+          details: tips,
+        });
+        sendEvent({ type: 'exit', code, success: false, details: tips });
+      }
+      res.end();
+    });
+
+    req.on('close', () => {
+      if (activeChildProcess) {
+        try {
+          activeChildProcess.kill();
+        } catch {}
+        activeChildProcess = null;
+      }
+    });
+  } catch (err: any) {
+    sendEvent({
+      type: 'log',
+      level: 'ERROR',
+      line: `Failed to spawn process: ${err.message}`,
+    });
+    sendEvent({ type: 'exit', code: 1, success: false });
+    res.end();
+  }
+});
+
+// 7. Cancel Active Process
 app.post('/api/winget/cancel', (req: Request, res: Response) => {
   if (activeChildProcess) {
     try {

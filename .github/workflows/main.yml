@@ -1,0 +1,150 @@
+name: Main CI/CD Pipeline
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - 'v*'
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/v') }}
+
+jobs:
+  build-and-validate:
+    name: Build, Lint & Schema Validation
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Validate packages.json against public/packages.schema.json (ajv-cli)
+        run: npx --yes ajv-cli@5.0.0 validate -s public/packages.schema.json -d packages.json --spec=draft7
+
+      - name: Run linter
+        run: npm run lint
+
+      - name: Build production web application
+        run: npm run build
+
+      - name: Validate PowerShell AST Syntax
+        shell: pwsh
+        run: |
+          $scripts = @(
+            'Winget-Install-Packages.ps1',
+            'Winget-Install-Packages-GUI.ps1'
+          )
+          $hasErrors = $false
+          foreach ($script in $scripts) {
+            $tokens = $null
+            $errors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile(
+              (Resolve-Path $script),
+              [ref]$tokens,
+              [ref]$errors
+            ) | Out-Null
+
+            if ($errors -and $errors.Count -gt 0) {
+              Write-Error "Syntax errors detected in $script"
+              foreach ($err in $errors) {
+                Write-Host "  Line $($err.Extent.StartLineNumber): $($err.Message)" -ForegroundColor Red
+              }
+              $hasErrors = $true
+            } else {
+              Write-Host " [PASS] $script syntax valid (0 AST errors)." -ForegroundColor Green
+            }
+          }
+          if ($hasErrors) { exit 1 }
+
+  build-windows-release:
+    name: Build Tauri Windows Desktop & Release
+    needs: build-and-validate
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'npm'
+
+      - name: Set up Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Rust cache
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: './src-tauri -> target'
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Validate packages.json schema (ajv-cli)
+        run: npx --yes ajv-cli@5.0.0 validate -s public/packages.schema.json -d packages.json --spec=draft7
+
+      - name: Build Tauri Windows Installer (.msi / .exe)
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tagName: ${{ github.ref_name }}
+          releaseName: 'Winget Package Manager ${{ github.ref_name }}'
+          releaseBody: |
+            ## Winget Package Manager ${{ github.ref_name }}
+
+            ### 📦 Included Release Assets
+            - **Windows Standalone Installer (`.msi` / `.exe`)**: Native Tauri v2 desktop application with live `winget` streaming.
+            - **PowerShell Portable Bundle (`.zip`)**: Includes `Winget-Install-Packages.ps1`, `Winget-Install-Packages-GUI.ps1`, `packages.json`, and `public/packages.schema.json`.
+          releaseDraft: false
+          prerelease: false
+
+      - name: Package Portable PowerShell Bundle & Checksums
+        shell: pwsh
+        run: |
+          $stageDir = "release-bundle"
+          New-Item -ItemType Directory -Force -Path $stageDir | Out-Null
+
+          Copy-Item "Winget-Install-Packages.ps1" -Destination $stageDir
+          Copy-Item "Winget-Install-Packages-GUI.ps1" -Destination $stageDir
+          Copy-Item "packages.json" -Destination $stageDir
+          Copy-Item "README.md" -Destination $stageDir
+
+          $zipName = "Winget-Package-Manager-PowerShell-${{ github.ref_name }}.zip"
+          Compress-Archive -Path "$stageDir\*" -DestinationPath $zipName -Force
+
+          $hashLines = @()
+          $artifacts = Get-ChildItem -Path "src-tauri\target\release\bundle\msi\*.msi", "src-tauri\target\release\bundle\nsis\*.exe", $zipName -ErrorAction SilentlyContinue
+          foreach ($file in $artifacts) {
+            $hash = Get-FileHash -Path $file.FullName -Algorithm SHA256
+            $hashLines += "$($hash.Hash.ToLower())  $($file.Name)"
+          }
+          $hashLines | Set-Content -Path "checksums-sha256.txt" -Encoding UTF8
+
+      - name: Upload Portable Bundle & Checksums to Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          files: |
+            Winget-Package-Manager-PowerShell-${{ github.ref_name }}.zip
+            checksums-sha256.txt
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

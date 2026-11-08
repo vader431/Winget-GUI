@@ -17,7 +17,7 @@ export interface PackageItem {
   description?: string;
   version?: string;
   checked?: boolean;
-  status?: 'Ready' | 'Queued' | 'Installing' | 'Updating' | 'Done' | 'Failed' | 'Skipped';
+  status?: 'Ready' | 'Queued' | 'Installing' | 'Updating' | 'Uninstalling' | 'Done' | 'Failed' | 'Skipped';
 }
 
 export interface UpdatePackageItem {
@@ -28,6 +28,16 @@ export interface UpdatePackageItem {
   source: PackageSource;
   checked?: boolean;
   status?: 'Ready' | 'Queued' | 'Updating' | 'Done' | 'Failed' | 'Skipped';
+}
+
+export interface InstalledPackageItem {
+  id: string;
+  name: string;
+  version: string;
+  available?: string;
+  source: PackageSource;
+  checked?: boolean;
+  status?: 'Ready' | 'Queued' | 'Uninstalling' | 'Done' | 'Failed' | 'Skipped';
 }
 
 export interface LogEntry {
