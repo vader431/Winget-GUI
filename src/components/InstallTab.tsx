@@ -1,5 +1,6 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import { PackageItem, PackageCategory } from '../types';
+import { PackageItem, PackageCategory, CatalogPreset } from '../types';
+import { PresetSelector } from './PresetSelector';
 import {
   Search,
   Plus,
@@ -29,6 +30,12 @@ interface InstallTabProps {
   onRemovePackage: (id: string) => void;
   onUninstallPackage?: (pkg: PackageItem) => void;
   isBusy: boolean;
+  builtinPresets?: CatalogPreset[];
+  customPresets?: CatalogPreset[];
+  activePresetId?: string | null;
+  onApplyPreset?: (preset: CatalogPreset) => void;
+  onSaveCustomPreset?: (name: string, description?: string) => void;
+  onDeleteCustomPreset?: (presetId: string) => void;
 }
 
 const CATEGORIES: PackageCategory[] = [
@@ -77,6 +84,12 @@ export const InstallTab: React.FC<InstallTabProps> = ({
   onRemovePackage,
   onUninstallPackage,
   isBusy,
+  builtinPresets,
+  customPresets,
+  activePresetId,
+  onApplyPreset,
+  onSaveCustomPreset,
+  onDeleteCustomPreset,
 }) => {
   const [search, setSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<PackageCategory>('All');
@@ -347,6 +360,20 @@ export const InstallTab: React.FC<InstallTabProps> = ({
           <span>Add Custom Package</span>
         </button>
       </div>
+
+      {/* Multi-Profile Preset Selector */}
+      {builtinPresets && onApplyPreset && onSaveCustomPreset && onDeleteCustomPreset && (
+        <PresetSelector
+          packages={packages}
+          builtinPresets={builtinPresets}
+          customPresets={customPresets || []}
+          activePresetId={activePresetId || null}
+          onApplyPreset={onApplyPreset}
+          onSaveCustomPreset={onSaveCustomPreset}
+          onDeleteCustomPreset={onDeleteCustomPreset}
+          isBusy={isBusy}
+        />
+      )}
 
       {/* Category Pills & Accordion Controls */}
       <div className="px-3.5 py-2 border-b border-slate-800/80 bg-slate-950/40 flex items-center justify-between gap-2 overflow-x-auto no-scrollbar">

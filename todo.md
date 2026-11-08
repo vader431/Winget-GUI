@@ -24,6 +24,7 @@ This document tracks completed milestones, active engineering tasks, and planned
 - [x] **Tauri v2 Native Desktop Application (`src-tauri`)**: Standalone native Windows desktop executable (`.exe` / `.msi`) using Rust IPC commands (`check_system_status`, `scan_winget_updates`, `scan_winget_installed`, `execute_winget_stream`, `kill_conflicting_process`).
 - [x] **Asynchronous Execution & UI Responsiveness**: Offloaded all blocking winget child processes to worker thread pools in Tauri (`spawn_blocking`) with active PID tracking and native task cancellation (`cancel_winget_execution`), preventing Windows DWM "(Not Responding)" states.
 - [x] **One-Click Automation Scripts (`setup.bat`, `build.bat`)**: Ready-to-run Windows batch scripts for prerequisite validation (Node.js, Cargo/Rust), automated dependency resolution, and release builds producing standalone `.exe`, NSIS installer, and MSI bundles.
+- [x] **Multi-Profile Catalog Presets**: Curated profile switcher (*Developer Workstation*, *Gaming Rig*, *Media & Creation*, *Minimal Essentials*, *Full Catalog*) plus custom profile creation, active preset indicators, and localStorage persistence.
 
 ---
 
@@ -32,7 +33,6 @@ This document tracks completed milestones, active engineering tasks, and planned
 - [ ] **Winget Search API Integration**: Query live `winget search` directly from the "Add Custom Package" modal when running on a Windows host or Tauri desktop runtime.
 - [ ] **Scheduled Update Checks**: Optional background timer / Windows Task Scheduler integration to notify users when new `winget upgrade` packages are available.
 - [ ] **Package Pinning (`winget pin`)**: Allow users to pin specific application versions in the Updates tab so they are excluded from bulk upgrades.
-- [ ] **Multi-Profile Catalog Presets**: Built-in profile switcher (e.g., *Developer Workstation*, *Gaming Rig*, *Minimal Essentials*, *Media Studio*).
 
 ---
 

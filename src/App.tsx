@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { PackageItem, UpdatePackageItem, InstalledPackageItem, LogEntry, InstallOptions, SystemStatus } from './types';
+import { PackageItem, UpdatePackageItem, InstalledPackageItem, LogEntry, InstallOptions, SystemStatus, CatalogPreset } from './types';
+import { BUILTIN_PRESETS } from './data/presets';
 import { INITIAL_PACKAGES } from './data/packages';
 import { executeLiveWingetStream, terminateProcess, scanInstalledPackages } from './utils/winget';
 import { translateWingetExitCode } from './utils/wingetErrorCodes';
@@ -53,6 +54,17 @@ export function App() {
   const [updates, setUpdates] = useState<UpdatePackageItem[]>([]);
   const [installedPackages, setInstalledPackages] = useState<InstalledPackageItem[]>([]);
   const [activeTab, setActiveTab] = useState<'install' | 'updates' | 'uninstall'>('install');
+  const [activePresetId, setActivePresetId] = useState<string | null>('all');
+  const [customPresets, setCustomPresets] = useState<CatalogPreset[]>(() => {
+    try {
+      const saved = localStorage.getItem('winget_gui_custom_presets_v1');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) return parsed;
+      }
+    } catch {}
+    return [];
+  });
   const [systemStatus, setSystemStatus] = useState<SystemStatus | null>(null);
 
   const [logs, setLogs] = useState<LogEntry[]>([
@@ -196,6 +208,7 @@ export function App() {
     setPackages((prev) =>
       prev.map((pkg) => (pkg.id === id ? { ...pkg, checked: !pkg.checked } : pkg))
     );
+    setActivePresetId(null);
   };
 
   const handleToggleUpdate = (id: string) => {
@@ -272,7 +285,55 @@ export function App() {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(defaults));
     } catch {}
+    setActivePresetId('all');
     addLog(`Restored default catalog with ${defaults.length} packages.`, 'INFO');
+  };
+
+  const handleApplyPreset = (preset: CatalogPreset) => {
+    const targetIds = new Set(preset.packageIds);
+    setPackages((prev) =>
+      prev.map((pkg) => ({
+        ...pkg,
+        checked: targetIds.has(pkg.id),
+      }))
+    );
+    setActivePresetId(preset.id);
+    const count = packages.filter((p) => targetIds.has(p.id)).length;
+    addLog(`Applied catalog preset '${preset.name}' (${count} package(s) selected).`, 'INFO');
+  };
+
+  const handleSaveCustomPreset = (name: string, description?: string) => {
+    const selectedIds = packages.filter((p) => p.checked).map((p) => p.id);
+    if (selectedIds.length === 0) {
+      addLog('Cannot save an empty preset. Please select at least one package.', 'WARNING');
+      return;
+    }
+    const newPreset: CatalogPreset = {
+      id: `custom-${Date.now()}`,
+      name,
+      description: description || `Custom profile with ${selectedIds.length} package(s)`,
+      packageIds: selectedIds,
+      isCustom: true,
+    };
+    const updated = [...customPresets, newPreset];
+    setCustomPresets(updated);
+    try {
+      localStorage.setItem('winget_gui_custom_presets_v1', JSON.stringify(updated));
+    } catch {}
+    setActivePresetId(newPreset.id);
+    addLog(`Saved custom preset '${name}' with ${selectedIds.length} package(s).`, 'SUCCESS');
+  };
+
+  const handleDeleteCustomPreset = (presetId: string) => {
+    const updated = customPresets.filter((p) => p.id !== presetId);
+    setCustomPresets(updated);
+    try {
+      localStorage.setItem('winget_gui_custom_presets_v1', JSON.stringify(updated));
+    } catch {}
+    if (activePresetId === presetId) {
+      setActivePresetId(null);
+    }
+    addLog('Deleted custom preset.', 'INFO');
   };
 
   const handleCancelOperation = () => {
@@ -1144,6 +1205,12 @@ export function App() {
                 onRemovePackage={handleRemovePackage}
                 onUninstallPackage={handleUninstallSinglePackage}
                 isBusy={isBusy}
+                builtinPresets={BUILTIN_PRESETS}
+                customPresets={customPresets}
+                activePresetId={activePresetId}
+                onApplyPreset={handleApplyPreset}
+                onSaveCustomPreset={handleSaveCustomPreset}
+                onDeleteCustomPreset={handleDeleteCustomPreset}
               />
             ) : activeTab === 'updates' ? (
               <UpdatesTab

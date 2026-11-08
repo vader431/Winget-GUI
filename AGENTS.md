@@ -29,8 +29,8 @@ Winget-Install-Packages/
 ├── server.ts                       # Express + Vite live backend on port 3000
 ├── src/                            # React + TypeScript + Tailwind UI components
 │   ├── App.tsx                     # Application state, localStorage persistence, live execution
-│   ├── components/                 # Header, InstallTab, UpdatesTab, UninstallTab, ProgressSection, LogViewer
-│   ├── data/packages.ts            # Curated package catalog & autocomplete suggestions
+│   ├── components/                 # Header, InstallTab, UpdatesTab, UninstallTab, ProgressSection, LogViewer, PresetSelector
+│   ├── data/                       # Curated package catalog, autocomplete suggestions & presets (presets.ts)
 │   └── utils/                      # Winget streaming, Tauri IPC bridge, exit code translation
 ├── src-tauri/                      # Tauri v2 native Rust desktop application
 ├── todo.md                         # Project roadmap and task tracking
@@ -62,7 +62,7 @@ Winget-Install-Packages/
 - **Purpose**: Modern interactive desktop and web interface for `winget`.
 - **Key Features**:
   - **Header**: Displays **Winget Package Manager** with the `v1.0.0` version badge, live host status indicator, and quick actions (Desktop App, View Script, Export/Import JSON, Settings).
-  - **Install Tab (`InstallTab.tsx`)**: Groups packages by `category` in collapsible accordions, provides search filtering, individual package uninstallation, and an "Add Custom Package" modal with live autocomplete suggestions.
+  - **Install Tab (`InstallTab.tsx`)**: Groups packages by `category` in collapsible accordions, provides multi-profile presets toolbar (`PresetSelector.tsx`), search filtering, individual package uninstallation, and an "Add Custom Package" modal with live autocomplete suggestions.
   - **Updates Tab (`UpdatesTab.tsx`)**: Scans the system via `winget upgrade --include-unknown` and allows selective batch upgrading.
   - **Uninstall Tab (`UninstallTab.tsx`)**: Scans installed system packages via `winget list --accept-source-agreements` with source pills (`All`, `winget`, `msstore`), individual single-click uninstallation with confirmation dialog, and batch uninstallation.
   - **Progress Section (`ProgressSection.tsx`)**: Integrates a clean **Recharts circular progress bar** (`PieChart`) alongside linear overall and active-task marquee progress bars.

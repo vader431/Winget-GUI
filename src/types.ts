@@ -66,3 +66,11 @@ export interface SystemStatus {
   host: string;
   isTauri?: boolean;
 }
+
+export interface CatalogPreset {
+  id: string;
+  name: string;
+  description: string;
+  packageIds: string[];
+  isCustom?: boolean;
+}
