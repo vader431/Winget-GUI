@@ -315,13 +315,16 @@ function parseWingetListOutput(output: string) {
     }
 
     if (name && (id || version)) {
-      packages.push({
-        name,
-        id: id || name,
-        version: version || 'Installed',
-        available: available || undefined,
-        source: source || 'winget',
-      });
+      const finalSource = source || 'winget';
+      if (finalSource.toLowerCase() === 'winget') {
+        packages.push({
+          name,
+          id: id || name,
+          version: version || 'Installed',
+          available: available || undefined,
+          source: 'winget',
+        });
+      }
     }
   }
 
@@ -346,7 +349,7 @@ app.get('/api/winget/installed', async (req: Request, res: Response) => {
   }
 
   try {
-    const proc = spawn('winget', ['list', '--accept-source-agreements'], {
+    const proc = spawn('winget', ['list', '--source', 'winget', '--accept-source-agreements'], {
       shell: true,
     });
 

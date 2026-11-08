@@ -605,8 +605,8 @@ export function App() {
   const handleScanInstalled = async () => {
     setIsScanning(true);
     setCurrentTaskText('Current task: querying winget list');
-    setStatusText('Running live scan for installed packages...');
-    addLog('Executing `winget list --accept-source-agreements` on live host...', 'INFO');
+    setStatusText('Running live scan for installed Winget packages...');
+    addLog('Executing `winget list --source winget --accept-source-agreements` on live host...', 'INFO');
 
     try {
       const data = await scanInstalledPackages();
@@ -628,12 +628,12 @@ export function App() {
             status: 'Ready',
           }))
         );
-        setStatusText(`Scan complete: Found ${data.packages.length} installed package(s).`);
-        addLog(`Scan complete: Found ${data.packages.length} installed package(s) on system.`, 'SUCCESS');
+        setStatusText(`Scan complete: Found ${data.packages.length} installed Winget package(s).`);
+        addLog(`Scan complete: Found ${data.packages.length} installed Winget package(s) on system.`, 'SUCCESS');
       } else {
         setInstalledPackages([]);
-        setStatusText('No packages found or empty winget list.');
-        addLog('Winget reported 0 installed packages.', 'INFO');
+        setStatusText('No Winget packages found or empty winget list.');
+        addLog('Winget reported 0 installed packages for winget source.', 'INFO');
       }
     } catch (err: any) {
       setIsScanning(false);

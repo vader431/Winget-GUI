@@ -20,28 +20,27 @@ export const UninstallTab: React.FC<UninstallTabProps> = ({
   isBusy,
 }) => {
   const [search, setSearch] = useState('');
-  const [sourceFilter, setSourceFilter] = useState<'all' | 'winget' | 'msstore'>('all');
   const [confirmUninstallPkg, setConfirmUninstallPkg] = useState<InstalledPackageItem | null>(null);
 
   const filteredPackages = useMemo(() => {
     const q = search.trim().toLowerCase();
     return installedPackages.filter((pkg) => {
+      // Must be a winget source package
+      const isWinget = !pkg.source || pkg.source.toLowerCase() === 'winget';
+      if (!isWinget) return false;
+
       const matchesSearch =
         !q ||
         pkg.name.toLowerCase().includes(q) ||
         pkg.id.toLowerCase().includes(q);
 
-      const matchesSource =
-        sourceFilter === 'all' ||
-        (sourceFilter === 'msstore' ? pkg.source === 'msstore' : pkg.source !== 'msstore');
-
-      return matchesSearch && matchesSource;
+      return matchesSearch;
     });
-  }, [installedPackages, search, sourceFilter]);
+  }, [installedPackages, search]);
 
   const selectedCount = useMemo(() => {
-    return installedPackages.filter((p) => p.checked).length;
-  }, [installedPackages]);
+    return filteredPackages.filter((p) => p.checked).length;
+  }, [filteredPackages]);
 
   const getStatusBadge = (status?: string) => {
     switch (status) {
@@ -100,7 +99,7 @@ export const UninstallTab: React.FC<UninstallTabProps> = ({
           <input
             id="uninstall-search-input"
             type="text"
-            placeholder="Search installed applications (e.g. Chrome, Discord, Steam)..."
+            placeholder="Search installed Winget applications (e.g. Chrome, Discord, Steam)..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             disabled={isBusy}
@@ -136,39 +135,16 @@ export const UninstallTab: React.FC<UninstallTabProps> = ({
         </div>
       </div>
 
-      {/* Filter Pills */}
+      {/* Winget Source Indicator Banner */}
       <div className="px-3.5 py-2 border-b border-slate-800/80 bg-slate-950/40 flex items-center justify-between gap-2">
-        <div className="flex items-center gap-1.5 text-xs">
-          <button
-            onClick={() => setSourceFilter('all')}
-            className={`px-2.5 py-1 rounded-md font-medium transition cursor-pointer ${
-              sourceFilter === 'all'
-                ? 'bg-rose-500/20 text-rose-300 border border-rose-500/30'
-                : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60 border border-transparent'
-            }`}
-          >
-            All Sources ({installedPackages.length})
-          </button>
-          <button
-            onClick={() => setSourceFilter('winget')}
-            className={`px-2.5 py-1 rounded-md font-medium transition cursor-pointer ${
-              sourceFilter === 'winget'
-                ? 'bg-rose-500/20 text-rose-300 border border-rose-500/30'
-                : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60 border border-transparent'
-            }`}
-          >
-            Winget Repository
-          </button>
-          <button
-            onClick={() => setSourceFilter('msstore')}
-            className={`px-2.5 py-1 rounded-md font-medium transition cursor-pointer ${
-              sourceFilter === 'msstore'
-                ? 'bg-rose-500/20 text-rose-300 border border-rose-500/30'
-                : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60 border border-transparent'
-            }`}
-          >
-            Microsoft Store
-          </button>
+        <div className="flex items-center gap-2 text-xs">
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md font-medium bg-rose-500/15 text-rose-300 border border-rose-500/30">
+            <span className="w-1.5 h-1.5 rounded-full bg-rose-400"></span>
+            Winget Repository Packages ({filteredPackages.length})
+          </span>
+          <span className="text-[11px] text-slate-400 hidden sm:inline">
+            Showing applications installed through Windows Package Manager catalog
+          </span>
         </div>
 
         {selectedCount > 0 && (
@@ -201,20 +177,20 @@ export const UninstallTab: React.FC<UninstallTabProps> = ({
                   {isScanning ? (
                     <div className="flex flex-col items-center justify-center gap-3">
                       <RefreshCw className="w-6 h-6 text-rose-400 animate-spin" />
-                      <span>Scanning Windows PC for installed software via winget list...</span>
+                      <span>Scanning Windows PC for installed Winget software...</span>
                     </div>
                   ) : (
                     <div className="flex flex-col items-center justify-center gap-2">
                       <Trash2 className="w-8 h-8 text-slate-600" />
-                      <p className="text-slate-400 font-medium">No installed software scanned yet</p>
+                      <p className="text-slate-400 font-medium">No installed Winget packages scanned yet</p>
                       <p className="text-slate-500 text-[11px]">
-                        Click &quot;Scan Installed&quot; to discover applications on your computer.
+                        Click &quot;Scan Installed&quot; to discover applications installed via the Windows Package Manager repository.
                       </p>
                       <button
                         onClick={onScanInstalled}
                         className="mt-2 px-3.5 py-1.5 bg-rose-600 hover:bg-rose-500 text-white rounded-lg transition font-sans text-xs font-semibold cursor-pointer"
                       >
-                        Scan Installed Software
+                        Scan Installed Packages
                       </button>
                     </div>
                   )}
@@ -223,7 +199,7 @@ export const UninstallTab: React.FC<UninstallTabProps> = ({
             ) : filteredPackages.length === 0 ? (
               <tr>
                 <td colSpan={7} className="text-center py-12 text-slate-500 font-sans text-xs">
-                  No installed applications match &quot;{search}&quot;.
+                  No installed Winget applications match &quot;{search}&quot;.
                 </td>
               </tr>
             ) : (
@@ -256,14 +232,8 @@ export const UninstallTab: React.FC<UninstallTabProps> = ({
                     </span>
                   </td>
                   <td className="py-2.5 px-3">
-                    <span
-                      className={`inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold border ${
-                        pkg.source === 'msstore'
-                          ? 'bg-purple-500/20 text-purple-300 border-purple-500/30'
-                          : 'bg-slate-800 text-slate-300 border-slate-700'
-                      }`}
-                    >
-                      {pkg.source}
+                    <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold border bg-teal-500/15 text-teal-300 border-teal-500/30">
+                      winget
                     </span>
                   </td>
                   <td className="py-2.5 px-3">

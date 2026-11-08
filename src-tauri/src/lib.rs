@@ -237,12 +237,12 @@ async fn scan_winget_updates() -> Result<Vec<UpdateItem>, String> {
     .map_err(|e| e.to_string())?
 }
 
-/// Scan currently installed software asynchronously using winget list
+/// Scan currently installed software asynchronously using winget list (winget source only)
 #[tauri::command]
 async fn scan_winget_installed() -> Result<Vec<InstalledItem>, String> {
     tauri::async_runtime::spawn_blocking(|| {
         let mut cmd = Command::new("winget");
-        cmd.args(["list", "--accept-source-agreements"]);
+        cmd.args(["list", "--source", "winget", "--accept-source-agreements"]);
         cmd.stdin(Stdio::null());
         configure_silent_command(&mut cmd);
 
@@ -325,13 +325,16 @@ async fn scan_winget_installed() -> Result<Vec<InstalledItem>, String> {
                 }
 
                 if !name.is_empty() && (!id.is_empty() || !version.is_empty()) {
-                    installed.push(InstalledItem {
-                        name: name.clone(),
-                        id: if id.is_empty() { name } else { id },
-                        version: if version.is_empty() { "Installed".to_string() } else { version },
-                        available,
-                        source,
-                    });
+                    let final_source = if source.is_empty() { "winget".to_string() } else { source };
+                    if final_source.eq_ignore_ascii_case("winget") {
+                        installed.push(InstalledItem {
+                            name: name.clone(),
+                            id: if id.is_empty() { name } else { id },
+                            version: if version.is_empty() { "Installed".to_string() } else { version },
+                            available,
+                            source: "winget".to_string(),
+                        });
+                    }
                 }
             }
         }
