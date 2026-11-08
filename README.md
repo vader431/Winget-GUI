@@ -81,6 +81,8 @@ Winget-Install-Packages/
 ├── packages.json                   # External package catalog (JSON format)
 ├── Winget-Install-Packages.ps1     # Headless PowerShell CLI batch installer
 ├── Winget-Install-Packages-GUI.ps1 # Asynchronous WinForms GUI application
+├── setup.bat                       # 1-click prerequisite validation & npm setup script
+├── build.bat                       # 1-click native desktop compilation (Tauri .exe / .msi)
 ├── server.ts                       # Express + Vite live backend for winget streaming
 ├── src/                            # React 19 + TypeScript frontend source
 │   ├── App.tsx                     # Main state, persistence, and execution controller
@@ -99,6 +101,16 @@ Winget-Install-Packages/
 ---
 
 ## 🚀 Quick Start & Usage
+
+### 0. 1-Click Setup & Build Scripts (Windows)
+
+```cmd
+# Validate environment (Node.js, Rust/Cargo), install dependencies, and check Tauri
+setup.bat
+
+# Compile native release packages (produces standalone .exe, NSIS installer, and MSI)
+build.bat
+```
 
 ### 1. Web & Express Live Interface
 

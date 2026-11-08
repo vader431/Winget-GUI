@@ -22,6 +22,8 @@ This document tracks completed milestones, active engineering tasks, and planned
 - [x] **GitHub CI/CD Automation Workflows**: Automated linting, Vite build, PowerShell AST syntax verification, `packages.json` validation (`ci.yml`), and automated multi-asset GitHub Releases (`release.yml`).
 - [x] **MSI & Process Lock Remediation**: Automated detection, human-readable hex error translation (`0x8A150049` for Epic Games Launcher, `0x8A150057` for FFmpeg), and 1-click conflicting process termination (`taskkill`) + retry.
 - [x] **Tauri v2 Native Desktop Application (`src-tauri`)**: Standalone native Windows desktop executable (`.exe` / `.msi`) using Rust IPC commands (`check_system_status`, `scan_winget_updates`, `scan_winget_installed`, `execute_winget_stream`, `kill_conflicting_process`).
+- [x] **Asynchronous Execution & UI Responsiveness**: Offloaded all blocking winget child processes to worker thread pools in Tauri (`spawn_blocking`) with active PID tracking and native task cancellation (`cancel_winget_execution`), preventing Windows DWM "(Not Responding)" states.
+- [x] **One-Click Automation Scripts (`setup.bat`, `build.bat`)**: Ready-to-run Windows batch scripts for prerequisite validation (Node.js, Cargo/Rust), automated dependency resolution, and release builds producing standalone `.exe`, NSIS installer, and MSI bundles.
 
 ---
 

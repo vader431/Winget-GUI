@@ -24,6 +24,8 @@ Winget-Install-Packages/
 ├── packages.json                   # External package list definition (JSON format)
 ├── Winget-Install-Packages.ps1     # CLI automation script with progress bar
 ├── Winget-Install-Packages-GUI.ps1 # WinForms GUI with Install and Update tabs
+├── setup.bat                       # 1-click prerequisite validation & npm setup script
+├── build.bat                       # 1-click native desktop compilation (Tauri .exe / .msi)
 ├── server.ts                       # Express + Vite live backend on port 3000
 ├── src/                            # React + TypeScript + Tailwind UI components
 │   ├── App.tsx                     # Application state, localStorage persistence, live execution
