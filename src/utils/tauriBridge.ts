@@ -1,4 +1,4 @@
-import { UpdatePackageItem, SystemStatus, InstallOptions } from '../types';
+import { UpdatePackageItem, SystemStatus, InstallOptions, WingetSearchResult } from '../types';
 
 export function isTauriApp(): boolean {
   return (
@@ -82,6 +82,54 @@ export async function scanTauriInstalled(): Promise<{
     return {
       wingetAvailable: false,
       packages: [],
+      error: err?.message || String(err),
+    };
+  }
+}
+
+export async function searchTauriPackages(
+  query: string,
+  count?: number
+): Promise<{
+  wingetAvailable: boolean;
+  results: WingetSearchResult[];
+  error?: string;
+}> {
+  if (!isTauriApp()) {
+    throw new Error('Not running inside Tauri desktop app');
+  }
+
+  const { invoke } = await import('@tauri-apps/api/core');
+  try {
+    const rawResults = await invoke<
+      Array<{
+        name: string;
+        id: string;
+        version: string;
+        match_field?: string;
+        source: string;
+      }>
+    >('search_winget_packages', {
+      query,
+      count: count ?? 20,
+    });
+
+    const results: WingetSearchResult[] = rawResults.map((r) => ({
+      name: r.name,
+      id: r.id,
+      version: r.version,
+      match: r.match_field,
+      source: r.source,
+    }));
+
+    return {
+      wingetAvailable: true,
+      results,
+    };
+  } catch (err: any) {
+    return {
+      wingetAvailable: false,
+      results: [],
       error: err?.message || String(err),
     };
   }

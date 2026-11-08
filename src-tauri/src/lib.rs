@@ -36,6 +36,16 @@ pub struct InstalledItem {
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
+pub struct SearchResultItem {
+    pub name: String,
+    pub id: String,
+    pub version: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub match_field: Option<String>,
+    pub source: String,
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct LogPayload {
     pub line: String,
     pub level: String,
@@ -332,6 +342,118 @@ async fn scan_winget_installed() -> Result<Vec<InstalledItem>, String> {
     .map_err(|e| e.to_string())?
 }
 
+/// Search for packages asynchronously using winget search
+#[tauri::command]
+async fn search_winget_packages(query: String, count: Option<u32>) -> Result<Vec<SearchResultItem>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let trimmed_query = query.trim();
+        if trimmed_query.is_empty() {
+            return Ok(Vec::new());
+        }
+
+        let mut cmd = Command::new("winget");
+        let count_str = count.unwrap_or(20).to_string();
+        cmd.args(["search", trimmed_query, "--accept-source-agreements", "--count", &count_str]);
+        cmd.stdin(Stdio::null());
+        configure_silent_command(&mut cmd);
+
+        let output = cmd.output().map_err(|e| e.to_string())?;
+        let stdout = String::from_utf8_lossy(&output.stdout);
+
+        let mut results = Vec::new();
+        let lines: Vec<&str> = stdout.lines().collect();
+        let mut header_idx = None;
+
+        for (idx, line) in lines.iter().enumerate() {
+            if line.contains("Name") && line.contains("Id") && line.contains("Version") {
+                header_idx = Some(idx);
+                break;
+            }
+        }
+
+        if let Some(idx) = header_idx {
+            let header = lines[idx];
+            let id_start = header.find("Id").unwrap_or(0);
+            let ver_start = header.find("Version").unwrap_or(id_start);
+            let match_start = header.find("Match");
+            let src_start = header.find("Source").unwrap_or(ver_start);
+
+            for line in lines.iter().skip(idx + 1) {
+                let trimmed = line.trim();
+                if trimmed.is_empty()
+                    || trimmed.starts_with('-')
+                    || trimmed.starts_with("<additional")
+                    || trimmed.starts_with("No package found")
+                {
+                    continue;
+                }
+                if line.len() <= id_start {
+                    continue;
+                }
+
+                let name = line[..id_start].trim().to_string();
+                let mut id = String::new();
+                let mut version = String::new();
+                let mut match_field = None;
+                let mut source = String::new();
+
+                if ver_start > id_start && line.len() >= id_start {
+                    let end = std::cmp::min(line.len(), ver_start);
+                    id = line[id_start..end].trim().to_string();
+                }
+
+                if let Some(m_start) = match_start {
+                    if m_start > ver_start {
+                        if line.len() >= ver_start {
+                            let end = std::cmp::min(line.len(), m_start);
+                            version = line[ver_start..end].trim().to_string();
+                        }
+                        if src_start > m_start && line.len() >= m_start {
+                            let end = std::cmp::min(line.len(), src_start);
+                            let m_text = line[m_start..end].trim();
+                            if !m_text.is_empty() {
+                                match_field = Some(m_text.to_string());
+                            }
+                            if line.len() >= src_start {
+                                source = line[src_start..].trim().to_string();
+                            }
+                        } else if line.len() >= m_start {
+                            let m_text = line[m_start..].trim();
+                            if !m_text.is_empty() {
+                                match_field = Some(m_text.to_string());
+                            }
+                        }
+                    }
+                } else if src_start > ver_start {
+                    if line.len() >= ver_start {
+                        let end = std::cmp::min(line.len(), src_start);
+                        version = line[ver_start..end].trim().to_string();
+                    }
+                    if line.len() >= src_start {
+                        source = line[src_start..].trim().to_string();
+                    }
+                } else if line.len() >= ver_start {
+                    version = line[ver_start..].trim().to_string();
+                }
+
+                if !name.is_empty() && !id.is_empty() {
+                    results.push(SearchResultItem {
+                        name,
+                        id,
+                        version: if version.is_empty() { "Latest".to_string() } else { version },
+                        match_field,
+                        source: if source.is_empty() { "winget".to_string() } else { source },
+                    });
+                }
+            }
+        }
+
+        Ok(results)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 /// Run winget install or upgrade command asynchronously with real-time log event streaming
 #[tauri::command]
 async fn execute_winget_stream(
@@ -499,6 +621,7 @@ pub fn run() {
             check_system_status,
             scan_winget_updates,
             scan_winget_installed,
+            search_winget_packages,
             execute_winget_stream,
             kill_conflicting_process,
             cancel_winget_execution

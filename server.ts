@@ -448,6 +448,167 @@ app.get('/api/winget/scan', async (req: Request, res: Response) => {
   }
 });
 
+// Helper to parse winget search tabular output
+function parseWingetSearchOutput(output: string) {
+  const lines = output.split(/\r?\n/);
+  let headerIndex = -1;
+
+  for (let i = 0; i < lines.length; i++) {
+    if (/^\s*Name\s+Id\s+Version/i.test(lines[i])) {
+      headerIndex = i;
+      break;
+    }
+  }
+
+  if (headerIndex < 0) {
+    return [];
+  }
+
+  const header = lines[headerIndex];
+  const idStart = header.indexOf('Id');
+  const versionStart = header.indexOf('Version');
+  const matchStart = header.indexOf('Match');
+  const sourceStart = header.indexOf('Source');
+  const results: Array<{
+    name: string;
+    id: string;
+    version: string;
+    match?: string;
+    source: string;
+  }> = [];
+
+  for (let i = headerIndex + 1; i < lines.length; i++) {
+    const line = lines[i];
+    if (
+      !line ||
+      !line.trim() ||
+      /^\s*-+\s*$/.test(line) ||
+      line.trim().startsWith('<additional entries') ||
+      line.trim().startsWith('No package found')
+    ) {
+      continue;
+    }
+
+    if (line.length <= idStart) {
+      continue;
+    }
+
+    const name = line.substring(0, idStart).trim();
+    let id = '';
+    let version = '';
+    let matchField = '';
+    let source = '';
+
+    if (versionStart > idStart && line.length >= idStart) {
+      id = line.substring(idStart, Math.min(line.length, versionStart)).trim();
+    }
+
+    if (matchStart > 0 && matchStart > versionStart) {
+      if (line.length >= versionStart) {
+        version = line.substring(versionStart, Math.min(line.length, matchStart)).trim();
+      }
+      if (sourceStart > 0 && sourceStart > matchStart && line.length >= matchStart) {
+        matchField = line.substring(matchStart, Math.min(line.length, sourceStart)).trim();
+        if (line.length >= sourceStart) {
+          source = line.substring(sourceStart).trim();
+        }
+      } else if (line.length >= matchStart) {
+        matchField = line.substring(matchStart).trim();
+      }
+    } else if (sourceStart > 0 && sourceStart > versionStart) {
+      if (line.length >= versionStart) {
+        version = line.substring(versionStart, Math.min(line.length, sourceStart)).trim();
+      }
+      if (line.length >= sourceStart) {
+        source = line.substring(sourceStart).trim();
+      }
+    } else if (line.length >= versionStart) {
+      version = line.substring(versionStart).trim();
+    }
+
+    if (name && id) {
+      results.push({
+        name,
+        id,
+        version: version || 'Latest',
+        match: matchField || undefined,
+        source: source || 'winget',
+      });
+    }
+  }
+
+  return results;
+}
+
+// Live Winget Search Endpoint
+app.get('/api/winget/search', async (req: Request, res: Response) => {
+  const query = typeof req.query.q === 'string' ? req.query.q.trim() : '';
+  const count = typeof req.query.count === 'string' ? parseInt(req.query.count, 10) || 20 : 20;
+
+  if (!query) {
+    res.json({ success: true, results: [] });
+    return;
+  }
+
+  const isWindows = process.platform === 'win32';
+  const { available } = await checkWingetAvailable();
+
+  if (!available) {
+    res.status(200).json({
+      success: false,
+      wingetAvailable: false,
+      isWindows,
+      results: [],
+      error: isWindows
+        ? 'Windows Package Manager (winget) was not found in PATH.'
+        : `Winget is only available on Windows systems (Current host: ${process.platform}).`,
+    });
+    return;
+  }
+
+  try {
+    const proc = spawn('winget', ['search', query, '--accept-source-agreements', '--count', String(count)], {
+      shell: true,
+    });
+
+    let stdout = '';
+    let stderr = '';
+
+    proc.stdout.on('data', (data) => {
+      stdout += data.toString();
+    });
+
+    proc.stderr.on('data', (data) => {
+      stderr += data.toString();
+    });
+
+    proc.on('close', (code) => {
+      const results = parseWingetSearchOutput(stdout);
+      res.json({
+        success: true,
+        exitCode: code,
+        wingetAvailable: true,
+        results,
+        rawOutput: stdout || stderr,
+      });
+    });
+
+    proc.on('error', (err) => {
+      res.status(500).json({
+        success: false,
+        error: err.message,
+        results: [],
+      });
+    });
+  } catch (err: any) {
+    res.status(500).json({
+      success: false,
+      error: err.message,
+      results: [],
+    });
+  }
+});
+
 // 4. Live Streaming Install Endpoint (SSE)
 app.get('/api/winget/stream/install', async (req: Request, res: Response) => {
   const { id, source, silent, acceptAgreements, force, includeUnknown, closeConflicting, overrideArgs } = req.query as Record<string, string>;

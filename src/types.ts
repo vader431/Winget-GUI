@@ -74,3 +74,11 @@ export interface CatalogPreset {
   packageIds: string[];
   isCustom?: boolean;
 }
+
+export interface WingetSearchResult {
+  name: string;
+  id: string;
+  version: string;
+  match?: string;
+  source: string;
+}

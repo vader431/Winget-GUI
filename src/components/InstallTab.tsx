@@ -1,6 +1,7 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import { PackageItem, PackageCategory, CatalogPreset } from '../types';
+import { PackageItem, PackageCategory, CatalogPreset, WingetSearchResult } from '../types';
 import { PresetSelector } from './PresetSelector';
+import { searchWingetPackages } from '../utils/winget';
 import {
   Search,
   Plus,
@@ -19,6 +20,10 @@ import {
   Square,
   ChevronsDown,
   ChevronsUp,
+  Loader2,
+  ArrowDown,
+  AlertCircle,
+  Check,
 } from 'lucide-react';
 import { POPULAR_PACKAGE_SUGGESTIONS, PackageSuggestion } from '../data/packageSuggestions';
 
@@ -124,6 +129,120 @@ export const InstallTab: React.FC<InstallTabProps> = ({
     setNewSource(suggestion.source || 'winget');
     setNewCategory(suggestion.category);
     setActiveSuggestionField(null);
+  };
+
+  // Live Winget Search state
+  const [liveSearchQuery, setLiveSearchQuery] = useState('');
+  const [isSearchingLive, setIsSearchingLive] = useState(false);
+  const [liveSearchResults, setLiveSearchResults] = useState<WingetSearchResult[]>([]);
+  const [liveSearchSearched, setLiveSearchSearched] = useState(false);
+  const [liveSearchError, setLiveSearchError] = useState<string | null>(null);
+
+  const resetModalState = () => {
+    setNewId('');
+    setNewName('');
+    setNewSource('winget');
+    setNewCategory('System Utilities');
+    setActiveSuggestionField(null);
+    setLiveSearchQuery('');
+    setLiveSearchResults([]);
+    setLiveSearchSearched(false);
+    setLiveSearchError(null);
+  };
+
+  const handleLiveSearch = async (queryToSearch?: string) => {
+    const q = (queryToSearch ?? liveSearchQuery).trim();
+    if (!q) return;
+    setIsSearchingLive(true);
+    setLiveSearchError(null);
+    setLiveSearchSearched(true);
+    try {
+      const res = await searchWingetPackages(q, 25);
+      if (res.error && res.results.length === 0) {
+        setLiveSearchError(res.error);
+      }
+      setLiveSearchResults(res.results);
+    } catch (err: any) {
+      setLiveSearchError(err?.message || 'Failed to search Winget repository');
+      setLiveSearchResults([]);
+    } finally {
+      setIsSearchingLive(false);
+    }
+  };
+
+  const guessCategory = (name: string, id: string, match?: string): PackageCategory => {
+    const lower = `${name} ${id} ${match || ''}`.toLowerCase();
+    if (
+      lower.includes('code') ||
+      lower.includes('git') ||
+      lower.includes('terminal') ||
+      lower.includes('dev') ||
+      lower.includes('sdk') ||
+      lower.includes('rust') ||
+      lower.includes('python') ||
+      lower.includes('node') ||
+      lower.includes('docker')
+    ) {
+      return 'Development & AI';
+    }
+    if (
+      lower.includes('browser') ||
+      lower.includes('chrome') ||
+      lower.includes('firefox') ||
+      lower.includes('edge') ||
+      lower.includes('brave') ||
+      lower.includes('torrent') ||
+      lower.includes('network')
+    ) {
+      return 'Browsers & Internet';
+    }
+    if (
+      lower.includes('game') ||
+      lower.includes('steam') ||
+      lower.includes('epic') ||
+      lower.includes('launcher') ||
+      lower.includes('play')
+    ) {
+      return 'Gaming & Launchers';
+    }
+    if (
+      lower.includes('video') ||
+      lower.includes('media') ||
+      lower.includes('music') ||
+      lower.includes('audio') ||
+      lower.includes('vlc') ||
+      lower.includes('studio') ||
+      lower.includes('blender') ||
+      lower.includes('gimp')
+    ) {
+      return 'Media & Creation';
+    }
+    if (lower.includes('chat') || lower.includes('copilot') || lower.includes('claude') || lower.includes('ai assistant')) {
+      return 'AI Assistants';
+    }
+    return 'System Utilities';
+  };
+
+  const handleSelectLiveResult = (result: WingetSearchResult, directAdd = false) => {
+    const cat = guessCategory(result.name, result.id, result.match);
+    setNewName(result.name);
+    setNewId(result.id);
+    setNewSource(result.source === 'msstore' ? 'msstore' : 'winget');
+    setNewCategory(cat);
+
+    if (directAdd) {
+      onAddPackage({
+        id: result.id,
+        name: result.name,
+        source: result.source === 'msstore' ? 'msstore' : undefined,
+        category: cat,
+        checked: true,
+        status: 'Ready',
+      });
+      setOpenCategories((prev) => ({ ...prev, [cat]: true }));
+      setShowAddModal(false);
+      resetModalState();
+    }
   };
 
   // Accordion open/close state per category (all open by default)
@@ -248,8 +367,7 @@ export const InstallTab: React.FC<InstallTabProps> = ({
       [newCategory]: true,
     }));
 
-    setNewId('');
-    setNewName('');
+    resetModalState();
     setShowAddModal(false);
   };
 
@@ -591,27 +709,30 @@ export const InstallTab: React.FC<InstallTabProps> = ({
         )}
       </div>
 
-      {/* Add Custom Package Modal with Autocomplete & Suggestions */}
+      {/* Add Custom Package Modal with Live Winget Search & Autocomplete */}
       {showAddModal && (
         <div className="fixed inset-0 bg-black/75 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-slate-900 border border-slate-700 rounded-2xl max-w-lg w-full p-6 shadow-2xl relative">
+          <div className="bg-slate-900 border border-slate-700 rounded-2xl max-w-xl w-full max-h-[92vh] overflow-y-auto p-5 sm:p-6 shadow-2xl relative">
             <div className="flex items-start justify-between gap-2 mb-2">
               <div>
                 <h3 className="text-base font-semibold text-white flex items-center gap-2">
                   <span>Add Winget Package</span>
+                  <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-teal-500/20 text-teal-300 border border-teal-500/30">
+                    Live Winget Search
+                  </span>
                   <span className="text-[10px] font-normal px-2 py-0.5 rounded-full bg-blue-500/20 text-blue-300 border border-blue-500/30">
-                    Live Autocomplete
+                    Autocomplete
                   </span>
                 </h3>
                 <p className="text-xs text-slate-400 mt-0.5">
-                  Type an app name or ID to search over 50 popular packages, or enter any custom winget/msstore package.
+                  Search 10,000+ packages in real time via Windows Package Manager, or choose popular picks below.
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => {
                   setShowAddModal(false);
-                  setActiveSuggestionField(null);
+                  resetModalState();
                 }}
                 className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition"
               >
@@ -619,8 +740,158 @@ export const InstallTab: React.FC<InstallTabProps> = ({
               </button>
             </div>
 
+            {/* Live Winget Search Bar */}
+            <div className="my-3 p-3 rounded-xl bg-slate-950/80 border border-teal-500/30 space-y-2.5">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-semibold text-teal-300 flex items-center gap-1.5">
+                  <Search className="w-3.5 h-3.5 text-teal-400" />
+                  <span>Query Live Winget Repository</span>
+                </span>
+                <span className="text-[10px] text-slate-400 font-mono">
+                  winget search
+                </span>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <div className="relative flex-1">
+                  <input
+                    type="text"
+                    value={liveSearchQuery}
+                    onChange={(e) => setLiveSearchQuery(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        handleLiveSearch();
+                      }
+                    }}
+                    placeholder="Search package (e.g. neovim, spotify, obsidian, powershell)..."
+                    className="w-full bg-slate-900 border border-slate-700 focus:border-teal-500 rounded-lg pl-3 pr-8 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none transition"
+                  />
+                  {liveSearchQuery && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setLiveSearchQuery('');
+                        setLiveSearchResults([]);
+                        setLiveSearchSearched(false);
+                        setLiveSearchError(null);
+                      }}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-300"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
+
+                <button
+                  type="button"
+                  disabled={isSearchingLive || !liveSearchQuery.trim()}
+                  onClick={() => handleLiveSearch()}
+                  className="px-3.5 py-2 rounded-lg bg-teal-600 hover:bg-teal-500 disabled:opacity-50 text-white text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer shadow-sm"
+                >
+                  {isSearchingLive ? (
+                    <>
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      <span>Searching...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Search className="w-3.5 h-3.5" />
+                      <span>Search</span>
+                    </>
+                  )}
+                </button>
+              </div>
+
+              {/* Live Search Status / Results Display */}
+              {isSearchingLive && (
+                <div className="py-3 flex items-center justify-center gap-2 text-xs text-teal-300">
+                  <Loader2 className="w-4 h-4 animate-spin text-teal-400" />
+                  <span>Querying Windows Package Manager catalog...</span>
+                </div>
+              )}
+
+              {liveSearchError && !isSearchingLive && (
+                <div className="p-2.5 rounded-lg bg-red-950/40 border border-red-500/30 flex items-start gap-2 text-xs text-red-300">
+                  <AlertCircle className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
+                  <span>{liveSearchError}</span>
+                </div>
+              )}
+
+              {liveSearchSearched && !isSearchingLive && liveSearchResults.length === 0 && !liveSearchError && (
+                <div className="p-2.5 rounded-lg bg-slate-900 border border-slate-800 text-center text-xs text-slate-400">
+                  No packages found matching &quot;{liveSearchQuery}&quot;. Try another query or enter package details manually below.
+                </div>
+              )}
+
+              {liveSearchResults.length > 0 && !isSearchingLive && (
+                <div className="space-y-1.5 pt-1">
+                  <div className="flex items-center justify-between text-[11px] text-slate-400 px-1">
+                    <span>Found {liveSearchResults.length} package(s):</span>
+                    <span className="text-[10px] text-teal-400">Click &quot;Autofill&quot; or &quot;+ Add&quot;</span>
+                  </div>
+                  <div className="max-h-56 overflow-y-auto rounded-lg border border-slate-800 divide-y divide-slate-800/80 bg-slate-900/90">
+                    {liveSearchResults.map((res) => (
+                      <div
+                        key={`${res.source}-${res.id}`}
+                        className="p-2 hover:bg-slate-800/60 transition flex items-center justify-between gap-2"
+                      >
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="text-xs font-semibold text-slate-200">
+                              {res.name}
+                            </span>
+                            <span className="text-[10px] px-1.5 py-0.2 rounded font-mono bg-slate-800 text-slate-300 border border-slate-700">
+                              v{res.version}
+                            </span>
+                            {res.source === 'msstore' ? (
+                              <span className="text-[10px] px-1.5 py-0.2 rounded font-semibold bg-purple-500/20 text-purple-300 border border-purple-500/30">
+                                msstore
+                              </span>
+                            ) : (
+                              <span className="text-[10px] px-1.5 py-0.2 rounded font-semibold bg-teal-500/20 text-teal-300 border border-teal-500/30">
+                                winget
+                              </span>
+                            )}
+                            {res.match && (
+                              <span className="text-[10px] text-amber-300/80 bg-amber-500/10 px-1.5 py-0.2 rounded border border-amber-500/20">
+                                {res.match}
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-[11px] font-mono text-sky-400 truncate mt-0.5">
+                            {res.id}
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => handleSelectLiveResult(res, false)}
+                            title="Autofill form below"
+                            className="px-2 py-1 rounded-md text-[11px] font-medium bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white border border-slate-700 flex items-center gap-1 transition cursor-pointer"
+                          >
+                            <ArrowDown className="w-3 h-3 text-sky-400" />
+                            <span>Autofill</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleSelectLiveResult(res, true)}
+                            title="Add directly to catalog"
+                            className="px-2.5 py-1 rounded-md text-[11px] font-semibold bg-teal-600 hover:bg-teal-500 text-white flex items-center gap-1 transition cursor-pointer shadow-sm"
+                          >
+                            <Plus className="w-3 h-3" />
+                            <span>Add</span>
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+
             {/* Popular Quick Picks */}
-            <div className="my-3 p-2.5 rounded-xl bg-slate-950/60 border border-slate-800/80 space-y-1.5">
+            <div className="my-2.5 p-2.5 rounded-xl bg-slate-950/60 border border-slate-800/80 space-y-1.5">
               <span className="text-[11px] font-medium text-slate-300 flex items-center gap-1.5">
                 <Sparkles className="w-3.5 h-3.5 text-sky-400" />
                 <span>Popular quick picks:</span>
@@ -850,7 +1121,7 @@ export const InstallTab: React.FC<InstallTabProps> = ({
                   type="button"
                   onClick={() => {
                     setShowAddModal(false);
-                    setActiveSuggestionField(null);
+                    resetModalState();
                   }}
                   className="px-3 py-1.5 rounded-lg text-xs font-medium text-slate-400 hover:text-slate-200 hover:bg-slate-800 transition cursor-pointer"
                 >

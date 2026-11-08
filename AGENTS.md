@@ -62,7 +62,7 @@ Winget-Install-Packages/
 - **Purpose**: Modern interactive desktop and web interface for `winget`.
 - **Key Features**:
   - **Header**: Displays **Winget Package Manager** with the `v1.0.0` version badge, live host status indicator, and quick actions (Desktop App, View Script, Export/Import JSON, Settings).
-  - **Install Tab (`InstallTab.tsx`)**: Groups packages by `category` in collapsible accordions, provides multi-profile presets toolbar (`PresetSelector.tsx`), search filtering, individual package uninstallation, and an "Add Custom Package" modal with live autocomplete suggestions.
+  - **Install Tab (`InstallTab.tsx`)**: Groups packages by `category` in collapsible accordions, provides multi-profile presets toolbar (`PresetSelector.tsx`), search filtering, individual package uninstallation, and an "Add Custom Package" modal with live Winget repository search (`winget search`) and instant autocomplete suggestions.
   - **Updates Tab (`UpdatesTab.tsx`)**: Scans the system via `winget upgrade --include-unknown` and allows selective batch upgrading.
   - **Uninstall Tab (`UninstallTab.tsx`)**: Scans installed system packages via `winget list --accept-source-agreements` with source pills (`All`, `winget`, `msstore`), individual single-click uninstallation with confirmation dialog, and batch uninstallation.
   - **Progress Section (`ProgressSection.tsx`)**: Integrates a clean **Recharts circular progress bar** (`PieChart`) alongside linear overall and active-task marquee progress bars.

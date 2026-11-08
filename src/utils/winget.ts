@@ -1,4 +1,4 @@
-import { PackageItem, UpdatePackageItem, InstallOptions } from '../types';
+import { PackageItem, UpdatePackageItem, InstallOptions, WingetSearchResult } from '../types';
 
 export function getWingetInstallCommand(pkg: PackageItem, options: InstallOptions): string {
   const parts: string[] = ['winget', 'install', '--id', `"${pkg.id}"`];
@@ -324,5 +324,42 @@ export async function scanInstalledPackages(): Promise<{
 
   const res = await fetch('/api/winget/installed');
   return res.json();
+}
+
+/**
+ * Search available packages live using winget search (Tauri desktop native or Express REST API)
+ */
+export async function searchWingetPackages(
+  query: string,
+  count?: number
+): Promise<{
+  wingetAvailable: boolean;
+  results: WingetSearchResult[];
+  error?: string;
+}> {
+  if (isTauriApp()) {
+    const { searchTauriPackages } = await import('./tauriBridge');
+    return searchTauriPackages(query, count);
+  }
+
+  try {
+    const url = new URL('/api/winget/search', window.location.origin);
+    url.searchParams.set('q', query);
+    if (count) url.searchParams.set('count', String(count));
+
+    const res = await fetch(url.toString());
+    const data = await res.json();
+    return {
+      wingetAvailable: data.wingetAvailable ?? true,
+      results: data.results || [],
+      error: data.error,
+    };
+  } catch (err: any) {
+    return {
+      wingetAvailable: false,
+      results: [],
+      error: err?.message || String(err),
+    };
+  }
 }
 
