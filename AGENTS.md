@@ -1,9 +1,9 @@
 # Winget Package Manager
 
-[![Version](https://img.shields.io/badge/Version-1.0.0-informational.svg)](package.json)
+[![Version](https://img.shields.io/badge/Version-1.1.0-informational.svg)](package.json)
 
 ## Overview
-**Winget Package Manager** (`v1.0.0`) is a complete automation toolset and desktop application for batch installing and updating Windows applications using the Windows Package Manager (`winget`). It includes:
+**Winget Package Manager** (`v1.1.0`) is a complete automation toolset and desktop application for batch installing, updating, and uninstalling Windows applications using the Windows Package Manager (`winget`). It includes:
 1. **React 19 + Express Full-Stack Web GUI** (running on port 3000)
 2. **Tauri v2 Native Desktop Application** (`src-tauri`)
 3. **PowerShell CLI Batch Installer** (`Winget-Install-Packages.ps1`)
@@ -20,6 +20,9 @@ Winget-Install-Packages/
 │   ├── ci.yml                      # CI: Web build, lint, PS AST check, package schema
 │   └── release.yml                 # Release: Automated Windows installer builds on tags
 ├── public/
+│   ├── app-icon.png                # Official 32-bit RGBA transparent 3D isometric cube icon
+│   ├── app-icon.svg                # Official vector SVG brand icon
+│   ├── favicon.ico                 # Multi-size 32-bit RGBA Windows/Web icon
 │   └── packages.schema.json        # Formal JSON Schema Draft-07 for packages.json
 ├── packages.json                   # External package list definition (JSON format)
 ├── Winget-Install-Packages.ps1     # CLI automation script with progress bar
@@ -32,7 +35,7 @@ Winget-Install-Packages/
 │   ├── components/                 # Header, InstallTab, UpdatesTab, UninstallTab, ProgressSection, LogViewer, PresetSelector
 │   ├── data/                       # Curated package catalog, autocomplete suggestions & presets (presets.ts)
 │   └── utils/                      # Winget streaming, Tauri IPC bridge, exit code translation
-├── src-tauri/                      # Tauri v2 native Rust desktop application
+├── src-tauri/                      # Tauri v2 native Rust desktop application & 32-bit RGBA icons
 ├── todo.md                         # Project roadmap and task tracking
 ├── README.md                       # Comprehensive user & developer documentation
 └── AGENTS.md                       # Agent instructions and workspace documentation
@@ -61,7 +64,7 @@ Winget-Install-Packages/
 ### 2. Web & Tauri Desktop GUI (`src/` & `src-tauri/`)
 - **Purpose**: Modern interactive desktop and web interface for `winget`.
 - **Key Features**:
-  - **Header**: Displays **Winget Package Manager** with the `v1.0.0` version badge, live host status indicator, and quick actions (Desktop App, View Script, Export/Import JSON, Settings).
+  - **Header**: Displays **Winget Package Manager** with the official 3D isometric icon, `v1.1.0` version badge, live host status indicator, and quick actions (Desktop App, View Script, Export/Import JSON, Settings).
   - **Install Tab (`InstallTab.tsx`)**: Groups packages by `category` in collapsible accordions, provides multi-profile presets toolbar (`PresetSelector.tsx`), search filtering, individual package uninstallation, and an "Add Custom Package" modal with live Winget repository search (`winget search`) and instant autocomplete suggestions.
   - **Updates Tab (`UpdatesTab.tsx`)**: Scans the system via `winget upgrade --include-unknown` and allows selective batch upgrading.
   - **Uninstall Tab (`UninstallTab.tsx`)**: Scans installed system packages via `winget list --source winget --accept-source-agreements` (showing only winget-managed packages), individual single-click uninstallation with confirmation dialog, and batch uninstallation.

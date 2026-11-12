@@ -72,7 +72,7 @@ export function App() {
       id: 'init-1',
       timestamp: new Date().toLocaleTimeString('en-US', { hour12: false }),
       level: 'INFO',
-      message: 'Winget Package Manager v1.0.0 initialized for live system execution.',
+      message: 'Winget Package Manager v1.1.0 initialized for live system execution.',
     },
   ]);
 

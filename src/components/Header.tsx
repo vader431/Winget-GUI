@@ -26,11 +26,11 @@ export const Header: React.FC<HeaderProps> = ({
     <header className="border-b border-slate-800 bg-slate-900/90 backdrop-blur-md sticky top-0 z-20 px-6 py-4">
       <div className="max-w-7xl mx-auto flex flex-col md:flex-row md:items-center md:justify-between gap-4">
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl overflow-hidden bg-slate-950 border border-sky-500/30 shadow-lg shadow-blue-500/20 flex items-center justify-center shrink-0 group">
+          <div className="w-11 h-11 rounded-xl bg-slate-950/80 border border-sky-500/30 shadow-lg shadow-blue-500/20 flex items-center justify-center shrink-0 group p-0.5">
             <img
-              src="/app-icon.svg"
+              src="/app-icon.png"
               alt="Winget Package Manager Icon"
-              className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-110"
+              className="w-full h-full object-contain drop-shadow-[0_2px_6px_rgba(56,189,248,0.35)] transition-transform duration-300 group-hover:scale-110"
               referrerPolicy="no-referrer"
             />
           </div>
@@ -39,7 +39,7 @@ export const Header: React.FC<HeaderProps> = ({
               <h1 className="text-xl font-bold tracking-tight text-white flex items-center gap-2">
                 Winget Package Manager
                 <span className="text-[11px] px-2 py-0.5 rounded-full font-mono font-semibold bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
-                  v1.0.0
+                  v1.1.0
                 </span>
                 <span className="text-xs px-2 py-0.5 rounded-full font-medium bg-blue-500/20 text-blue-400 border border-blue-500/30">
                   Live System

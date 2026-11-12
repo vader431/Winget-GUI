@@ -1,6 +1,6 @@
 [package]
 name = "winget-gui"
-version = "1.0.0"
+version = "1.1.0"
 description = "Winget Package Manager Desktop GUI"
 authors = ["vader431"]
 license = "MIT"

@@ -165,15 +165,26 @@ Add-Type -AssemblyName System.Windows.Forms
 [System.Windows.Forms.Application]::EnableVisualStyles()
 
 $form = [System.Windows.Forms.Form]::new()
-$form.Text = 'Winget Package Installer'
+$form.Text = 'Winget Package Manager v1.1.0'
 $form.StartPosition = 'CenterScreen'
 $form.ClientSize = [System.Drawing.Size]::new(1020, 740)
 $form.FormBorderStyle = 'FixedSingle'
 $form.MaximizeBox = $false
 $form.Font = [System.Drawing.Font]::new('Segoe UI', 9)
 
+$scriptRoot = if ($PSScriptRoot) { $PSScriptRoot } else { $PWD.Path }
+foreach ($relIcon in @('src-tauri\icons\icon.ico', 'public\favicon.ico')) {
+    $candidateIcon = Join-Path -Path $scriptRoot -ChildPath $relIcon
+    if (Test-Path -LiteralPath $candidateIcon) {
+        try {
+            $form.Icon = [System.Drawing.Icon]::new($candidateIcon)
+            break
+        } catch {}
+    }
+}
+
 $headerLabel = [System.Windows.Forms.Label]::new()
-$headerLabel.Text = 'Winget Package Installer'
+$headerLabel.Text = 'Winget Package Manager v1.1.0'
 $headerLabel.Font = [System.Drawing.Font]::new('Segoe UI Semibold', 16)
 $headerLabel.AutoSize = $true
 $headerLabel.Location = [System.Drawing.Point]::new(16, 14)

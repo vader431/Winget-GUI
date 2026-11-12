@@ -1,52 +1,45 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
   <defs>
-    <!-- Background Radial Glow -->
-    <radialGradient id="ambientGlow" cx="50%" cy="45%" r="55%">
-      <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.35" />
-      <stop offset="60%" stop-color="#1d4ed8" stop-opacity="0.15" />
-      <stop offset="100%" stop-color="#0f172a" stop-opacity="0" />
-    </radialGradient>
-
     <!-- Top Lid Facet (Whirlpool Portal) -->
-    <linearGradient id="topLidGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#0284c7" />
-      <stop offset="50%" stop-color="#0369a1" />
-      <stop offset="100%" stop-color="#0c4a6e" />
+    <linearGradient id="topLidGrad" x1="100" y1="80" x2="410" y2="270" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38bdf8" />
+      <stop offset="45%" stop-color="#0284c7" />
+      <stop offset="100%" stop-color="#1e3a8a" />
     </linearGradient>
 
-    <radialGradient id="portalCore" cx="52%" cy="48%" r="48%">
+    <radialGradient id="portalCore" cx="256" cy="177" r="115" gradientUnits="userSpaceOnUse">
       <stop offset="0%" stop-color="#e0f2fe" />
-      <stop offset="25%" stop-color="#38bdf8" />
-      <stop offset="60%" stop-color="#0284c7" />
+      <stop offset="28%" stop-color="#38bdf8" />
+      <stop offset="65%" stop-color="#0284c7" />
       <stop offset="90%" stop-color="#075985" />
       <stop offset="100%" stop-color="#082f49" />
     </radialGradient>
 
     <!-- Left Front Face -->
-    <linearGradient id="leftFaceGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+    <linearGradient id="leftFaceGrad" x1="96" y1="178" x2="256" y2="436" gradientUnits="userSpaceOnUse">
       <stop offset="0%" stop-color="#2563eb" />
-      <stop offset="40%" stop-color="#1d4ed8" />
+      <stop offset="45%" stop-color="#1d4ed8" />
       <stop offset="100%" stop-color="#1e1b4b" />
     </linearGradient>
 
     <!-- Right Front Face -->
-    <linearGradient id="rightFaceGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#1d4ed8" />
-      <stop offset="60%" stop-color="#1e3a8a" />
-      <stop offset="100%" stop-color="#0f172a" />
+    <linearGradient id="rightFaceGrad" x1="256" y1="178" x2="416" y2="436" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0284c7" />
+      <stop offset="55%" stop-color="#1d4ed8" />
+      <stop offset="100%" stop-color="#172554" />
     </linearGradient>
 
     <!-- Frosted Glass Rim Highlights -->
-    <linearGradient id="rimHighlight" x1="0%" y1="0%" x2="100%" y2="0%">
-      <stop offset="0%" stop-color="#7dd3fc" stop-opacity="0.9" />
-      <stop offset="50%" stop-color="#38bdf8" stop-opacity="0.6" />
-      <stop offset="100%" stop-color="#60a5fa" stop-opacity="0.8" />
+    <linearGradient id="rimHighlight" x1="96" y1="86" x2="416" y2="268" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#bae6fd" stop-opacity="0.95" />
+      <stop offset="50%" stop-color="#38bdf8" stop-opacity="0.75" />
+      <stop offset="100%" stop-color="#60a5fa" stop-opacity="0.9" />
     </linearGradient>
 
     <!-- Glowing Terminal Glyphs -->
     <filter id="neonGlow" x="-30%" y="-30%" width="160%" height="160%">
-      <feGaussianBlur stdDeviation="8" result="blur1" />
-      <feGaussianBlur stdDeviation="16" result="blur2" />
+      <feGaussianBlur stdDeviation="6" result="blur1" />
+      <feGaussianBlur stdDeviation="14" result="blur2" />
       <feMerge>
         <feMergeNode in="blur2" />
         <feMergeNode in="blur1" />
@@ -54,66 +47,61 @@
       </feMerge>
     </filter>
 
-    <linearGradient id="neonCyan" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#a5f3fc" />
-      <stop offset="50%" stop-color="#38bdf8" />
+    <linearGradient id="neonCyan" x1="125" y1="265" x2="220" y2="365" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#cffafe" />
+      <stop offset="50%" stop-color="#22d3ee" />
       <stop offset="100%" stop-color="#06b6d4" />
     </linearGradient>
   </defs>
 
-  <!-- Ambient Glow -->
-  <circle cx="256" cy="256" r="230" fill="url(#ambientGlow)" />
-
-  <!-- Shadow below isometric cube -->
-  <ellipse cx="256" cy="430" rx="170" ry="42" fill="#020617" opacity="0.6" filter="blur(16px)" />
-
-  <!-- Cube Container with Rounded Isometric Geometry -->
+  <!-- Cube Container with Rounded Isometric Geometry (100% Transparent Background) -->
   <g id="isometricBox">
     <!-- Left Face -->
-    <path d="M 96 178 L 256 266 L 256 422 A 16 16 0 0 1 248 436 L 108 358 A 18 18 0 0 1 96 342 Z"
+    <path d="M 80 168 L 256 266 L 256 446 A 18 18 0 0 1 246 462 L 92 374 A 22 22 0 0 1 80 354 Z"
           fill="url(#leftFaceGrad)" />
 
     <!-- Right Face -->
-    <path d="M 256 266 L 416 178 A 18 18 0 0 1 416 194 L 416 342 A 18 18 0 0 1 404 358 L 264 436 A 16 16 0 0 1 256 422 Z"
+    <path d="M 256 266 L 432 168 A 22 22 0 0 1 432 186 L 432 354 A 22 22 0 0 1 420 374 L 266 462 A 18 18 0 0 1 256 446 Z"
           fill="url(#rightFaceGrad)" />
 
     <!-- Top Lid (Open Package Aperture) -->
-    <path d="M 108 164 L 248 86 A 16 16 0 0 1 264 86 L 404 164 A 16 16 0 0 1 404 190 L 264 268 A 16 16 0 0 1 248 268 L 108 190 A 16 16 0 0 1 108 164 Z"
+    <path d="M 92 154 L 246 68 A 20 20 0 0 1 266 68 L 420 154 A 18 18 0 0 1 420 184 L 266 270 A 20 20 0 0 1 246 270 L 92 184 A 18 18 0 0 1 92 154 Z"
           fill="url(#topLidGrad)" />
 
     <!-- Inner Glowing Vortex Portal (Package Intake/Delivery Core) -->
-    <ellipse cx="256" cy="177" rx="116" ry="60" fill="url(#portalCore)" />
+    <ellipse cx="256" cy="169" rx="126" ry="66" fill="url(#portalCore)" />
 
     <!-- Vortex Swirl Lines -->
-    <path d="M 170 170 C 200 145, 290 140, 330 170 C 350 185, 330 205, 270 205 C 220 205, 200 180, 240 165 C 270 155, 290 168, 280 180"
-          fill="none" stroke="#e0f2fe" stroke-width="4.5" stroke-linecap="round" opacity="0.85" filter="url(#neonGlow)" />
-    <path d="M 195 185 C 220 205, 290 200, 310 185 C 325 172, 305 160, 270 162 C 240 165, 240 182, 260 185"
-          fill="none" stroke="#7dd3fc" stroke-width="3" stroke-linecap="round" opacity="0.7" />
+    <path d="M 162 162 C 196 134, 296 128, 338 162 C 360 178, 338 200, 272 200 C 216 200, 196 172, 238 156 C 272 146, 294 160, 282 174"
+          fill="none" stroke="#e0f2fe" stroke-width="5" stroke-linecap="round" opacity="0.9" filter="url(#neonGlow)" />
+    <path d="M 190 178 C 218 200, 294 195, 316 178 C 332 164, 310 150, 272 152 C 238 156, 238 175, 260 178"
+          fill="none" stroke="#7dd3fc" stroke-width="3.5" stroke-linecap="round" opacity="0.8" />
 
     <!-- Outer Rim Bevel Highlight -->
-    <path d="M 108 164 L 248 86 A 16 16 0 0 1 264 86 L 404 164"
-          fill="none" stroke="url(#rimHighlight)" stroke-width="4.5" stroke-linecap="round" />
-    <path d="M 96 178 L 96 342 A 18 18 0 0 0 108 358 L 248 436 A 16 16 0 0 0 256 422 L 256 266 Z"
-          fill="none" stroke="rgba(255,255,255,0.12)" stroke-width="2" />
-    <path d="M 256 266 L 256 430"
-          fill="none" stroke="#38bdf8" stroke-width="3.5" opacity="0.4" />
+    <path d="M 92 154 L 246 68 A 20 20 0 0 1 266 68 L 420 154"
+          fill="none" stroke="url(#rimHighlight)" stroke-width="5" stroke-linecap="round" />
+    <path d="M 80 168 L 80 354 A 22 22 0 0 0 92 374 L 246 462 A 18 18 0 0 0 256 446 L 256 266 Z"
+          fill="none" stroke="rgba(186,230,253,0.22)" stroke-width="2.5" />
+    <path d="M 256 266 L 256 456"
+          fill="none" stroke="#38bdf8" stroke-width="4" opacity="0.45" />
 
-    <!-- Subtle Windows Chevron on Left Face -->
-    <path d="M 185 242 L 170 252 L 155 242 L 155 230 L 170 240 L 185 230 Z"
-          fill="#38bdf8" opacity="0.35" />
+    <!-- Debossed Windows Chevron on Left Face -->
+    <path d="M 192 252 L 170 268 L 148 252 L 148 232 L 170 248 L 192 232 Z"
+          fill="#38bdf8" opacity="0.42" />
 
     <!-- Electric Cyan Terminal Prompt Glyph ">_" on Left Panel -->
     <g filter="url(#neonGlow)">
       <!-- Chevron ">" -->
-      <polyline points="138,272 168,296 138,320"
-                fill="none" stroke="url(#neonCyan)" stroke-width="15" stroke-linecap="round" stroke-linejoin="round" />
-      <!-- Cursor "_" -->
-      <line x1="172" y1="334" x2="204" y2="334"
-            stroke="url(#neonCyan)" stroke-width="15" stroke-linecap="round" />
+      <path d="M 126 280 L 166 312 L 126 344"
+            fill="none" stroke="url(#neonCyan)" stroke-width="18" stroke-linecap="round" stroke-linejoin="round" />
+      <!-- Underscore "_" (using path + non-zero bounding box so all SVG renderers draw it) -->
+      <rect x="174" y="346" width="52" height="16" rx="8"
+            transform="skewY(28)"
+            fill="#22d3ee" />
     </g>
 
     <!-- Translucent Frosted Glass Overlay Corner Highlights -->
-    <path d="M 404 190 L 264 268 A 16 16 0 0 1 248 268 L 108 190"
-          fill="none" stroke="rgba(255,255,255,0.25)" stroke-width="2" />
+    <path d="M 420 184 L 266 270 A 20 20 0 0 1 246 270 L 92 184"
+          fill="none" stroke="rgba(186,230,253,0.35)" stroke-width="2.5" />
   </g>
 </svg>

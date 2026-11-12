@@ -1,6 +1,6 @@
 # Winget Package Manager 🚀
 
-[![Version](https://img.shields.io/badge/Version-1.0.0-informational.svg)](package.json)
+[![Version](https://img.shields.io/badge/Version-1.1.0-informational.svg)](package.json)
 [![CI](https://github.com/microsoft/winget-pkgs/actions/workflows/ci.yml/badge.svg)](.github/workflows/ci.yml)
 [![PowerShell](https://img.shields.io/badge/PowerShell-5.1%20%7C%207%2B-blue.svg?logo=powershell)](https://github.com/PowerShell/PowerShell)
 [![Tauri](https://img.shields.io/badge/Tauri-v2.0-FFC131.svg?logo=tauri&logoColor=white)](https://v2.tauri.app/)
@@ -18,6 +18,7 @@ A comprehensive automation toolset and desktop application for batch installing,
 - [Prerequisites](#-prerequisites)
 - [Project Structure](#-project-structure)
 - [Quick Start & Usage](#-quick-start--usage)
+  - [0. 1-Click Setup & Build Scripts (Windows)](#0-1-click-setup--build-scripts-windows)
   - [1. Web & Express Live Interface](#1-web--express-live-interface)
   - [2. Tauri v2 Standalone Desktop App](#2-tauri-v2-standalone-desktop-app)
   - [3. CLI Batch Installer](#3-cli-batch-installer)
@@ -25,7 +26,7 @@ A comprehensive automation toolset and desktop application for batch installing,
 - [GUI Interface Overview](#-gui-interface-overview)
 - [Keyboard Shortcuts](#-keyboard-shortcuts)
 - [Configuring Packages (`packages.json`)](#-configuring-packages-packagesjson)
-  - [Schema Definition](#schema-definition)
+  - [Schema Definition (`public/packages.schema.json`)](#schema-definition-publicpackagesschemajson)
   - [Adding New Packages](#adding-new-packages)
 - [Current Package Catalog](#-current-package-catalog)
 - [Architecture & Design](#-architecture--design)
@@ -40,16 +41,17 @@ A comprehensive automation toolset and desktop application for batch installing,
 ## ✨ Features
 
 - ⚡ **Live Unattended Execution**: Installs and upgrades curated software silently with `--silent`, `--accept-package-agreements`, `--accept-source-agreements`, and `--force` support.
-- 🗑️ **Uninstall Tab (`winget uninstall`)**: Live scanning of installed packages (`winget list`), single-click or batch uninstallation, source filtering (`winget` vs. `msstore`), and standalone uninstaller script export.
+- 🗑️ **Uninstall Tab (`winget uninstall`)**: Live scanning of installed Winget repository packages (`winget list --source winget --accept-source-agreements`), single-click or batch uninstallation with confirmation modal, and standalone uninstaller script export.
 - 🖥️ **Modern Interactive GUI (Web & Tauri v2 Desktop)**:
+  - **Multi-Profile Catalog Presets (`PresetSelector.tsx`)**: 1-click selection bundles (*Full Catalog*, *Developer Workstation*, *Gaming Rig*, *Media & Creation Studio*, *Minimal Essentials*) plus custom user-saved presets persisted in `localStorage`.
+  - **Live Winget Repository Search (`winget search`)**: Query 10,000+ official packages in real time inside the "Add Custom Package" modal alongside instant autocomplete suggestions.
   - **Accordion Category Grouping**: Organizes packages by category (*Development & AI*, *Browsers & Internet*, *System Utilities*, *Media & Creation*, *Gaming & Launchers*, *AI Assistants*) with per-category counters and bulk toggles.
-  - **Custom Package Autocomplete**: Built-in search suggestions and instant autocomplete when adding custom Winget or Microsoft Store packages.
-  - **Automatic Persistence**: Saves custom package additions, removals, and checkbox selections automatically to `localStorage` with 1-click default catalog restoration.
+  - **Automatic Persistence**: Saves custom package additions, removals, presets, and checkbox selections automatically to `localStorage` with 1-click default catalog restoration.
   - **Updates Tab**: One-click scan for out-of-date software (`winget upgrade --include-unknown`), version comparison (Installed vs. Available), and targeted upgrades.
   - **Visual Progress Telemetry**: Integrated Recharts circular progress gauge alongside overall percentage and active task marquee bars, plus a fixed-height scrollable live log viewer.
   - **Global Keyboard Shortcuts**: Complete keyboard navigation for power users (`Ctrl+S`, `Ctrl+F`, `Ctrl+R`, `Ctrl+1/2/3`, `Esc`).
   - **Smart Conflict & Exit Code Remediation**: Translates Winget hex exit codes (`0x8A150049` / `2316632137` MSI failure, `0x8A150057` / `2316632151` file in use) and automatically terminates conflicting background processes (e.g., `EpicGamesLauncher.exe`, `ffmpeg.exe`) before retrying.
-- 🎨 **Official 3D Brand App Icon**: Precision-crafted isometric 3D package cube with glowing vortex core, Windows chevron, and luminous terminal prompt glyph (`>_`), rendered in vector SVG (`/public/app-icon.svg`), high-DPI web favicon, and multi-size Windows desktop icons (`.ico` / `.png`).
+- 🎨 **Official 3D Brand App Icon**: Precision-crafted 32-bit RGBA transparent isometric 3D package cube with glowing vortex core, Windows chevron, and luminous terminal prompt glyph (`>_`), embedded into Tauri Windows desktop icons (`.ico`, `.png`, `Square*Logo.png`), runtime window setup hook, WinForms GUI window icon, and high-DPI web assets (`/public/app-icon.png`, `/public/app-icon.svg`, `/public/favicon.ico`).
 - 📦 **Multi-Source Support**: Native support for standard community manifests (`winget`) and Microsoft Store apps (`msstore`).
 - 🔄 **Cross-Version PowerShell Support**: CLI and WinForms scripts are compatible with both **Windows PowerShell 5.1** and **PowerShell 7+ (`pwsh`)**.
 
@@ -69,7 +71,7 @@ Before running the tools, ensure your system meets the following requirements:
    - If missing, install **App Installer** from the [Microsoft Store](https://apps.microsoft.com/detail/9nblggh4nns1) or download the latest release from [winget-cli GitHub Releases](https://github.com/microsoft/winget-cli/releases).
 3. **Node.js & Rust (Optional — for Web / Tauri Desktop App)**:
    - Node.js 18+ for the web interface (`npm run dev`).
-   - Rust toolchain (`winget install Rustlang.Rustup`) for compiling the standalone Tauri v2 desktop executable (`npm run tauri:build`).
+   - Rust toolchain (`winget install Rustlang.Rustup`) for compiling the standalone Tauri v2 desktop executable (`npm run tauri:build` or `build.bat`).
 4. **PowerShell**:
    - Windows PowerShell 5.1 or [PowerShell 7+](https://github.com/PowerShell/PowerShell/releases).
 
@@ -79,20 +81,23 @@ Before running the tools, ensure your system meets the following requirements:
 
 ```
 Winget-Install-Packages/
+├── .github/workflows/              # Automated GitHub Actions CI/CD workflows (main.yml, ci.yml, release.yml)
+├── public/                         # Static web assets, 32-bit RGBA 3D app-icon.png, app-icon.svg, & JSON schema
 ├── packages.json                   # External package catalog (JSON format)
 ├── Winget-Install-Packages.ps1     # Headless PowerShell CLI batch installer
 ├── Winget-Install-Packages-GUI.ps1 # Asynchronous WinForms GUI application
 ├── setup.bat                       # 1-click prerequisite validation & npm setup script
-├── build.bat                       # 1-click native desktop compilation (Tauri .exe / .msi)
-├── server.ts                       # Express + Vite live backend for winget streaming
+├── build.bat                       # 1-click native desktop compilation (Tauri .exe / .msi) + icon cache refresh
+├── server.ts                       # Express + Vite live backend for winget streaming & search
 ├── src/                            # React 19 + TypeScript frontend source
-│   ├── App.tsx                     # Main state, persistence, and execution controller
-│   ├── components/                 # Header, InstallTab, UpdatesTab, ProgressSection, LogViewer, Modals
-│   ├── data/packages.ts            # Default curated catalog & autocomplete suggestions
+│   ├── App.tsx                     # Main state, persistence, presets, and execution controller
+│   ├── components/                 # Header, InstallTab, UpdatesTab, UninstallTab, PresetSelector, ProgressSection, LogViewer
+│   ├── data/                       # Curated catalog (packages.ts), suggestions, & profile presets (presets.ts)
 │   └── utils/                      # Winget stream client, Tauri bridge, & exit code translator
 ├── src-tauri/                      # Tauri v2 native Rust desktop backend
-│   ├── Cargo.toml                  # Rust crate manifest (winget_gui_lib)
+│   ├── Cargo.toml                  # Rust crate manifest (winget_gui_lib v1.1.0)
 │   ├── tauri.conf.json             # Tauri window and bundler configuration
+│   ├── icons/                      # Multi-resolution 32-bit RGBA desktop icons (.ico, .png, .icns)
 │   └── src/                        # Native Rust commands (lib.rs, main.rs)
 ├── todo.md                         # Project roadmap, completed milestones, and backlog
 ├── AGENTS.md                       # Agent instructions and workspace documentation
@@ -109,7 +114,7 @@ Winget-Install-Packages/
 # Validate environment (Node.js, Rust/Cargo), install dependencies, and check Tauri
 setup.bat
 
-# Compile native release packages (produces standalone .exe, NSIS installer, and MSI)
+# Clean cached executable resource, compile native release (.exe, NSIS, MSI), and refresh Windows icon cache
 build.bat
 ```
 
@@ -164,18 +169,19 @@ powershell -ExecutionPolicy Bypass -File .\Winget-Install-Packages-GUI.ps1
 
 ## 🖼️ GUI Interface Overview
 
-The **Winget Package Manager** (`v1.0.0`) interface features a dual-pane layout with category accordions, a scrollable real-time log terminal, and a Recharts circular progress gauge:
+The **Winget Package Manager** (`v1.1.0`) interface features a dual-pane layout with multi-profile catalog presets, category accordions, a scrollable real-time log terminal, and a Recharts circular progress gauge:
 
 ```
 +---------------------------------------------------------------------------------------------------+
-|  Winget Package Manager [v1.0.0] [Live System]      [Desktop App] [View Script] [Export/Import]   |
+|  Winget Package Manager [v1.1.0] [Live System]      [Desktop App] [View Script] [Export/Import]   |
 +---------------------------------------------------------------------------------------------------+
 |  [ Install Packages (37) ]   [ Available Updates ]   [ Uninstall Packages ]                       |
 | +--------------------------------------------------+ +------------------------------------------+ |
-| | ▼ Development & AI (10/10)         [Deselect All]| | Activity & Log Output                    | |
-| |   [x] Git                Git.Git           Ready | | [10:14:02] Initialized                   | |
-| |   [x] VSCode             Microsoft.VSCode  Ready | | [10:14:05] Installing...                 | |
-| | ▼ System Utilities (8/8)           [Deselect All]| | [10:14:15] [SUCCESS] Git                 | |
+| | Presets: [Full Catalog] [Developer] [Gaming] ... | | Activity & Log Output                    | |
+| | ▼ Development & AI (10/10)         [Deselect All]| | [10:14:02] Initialized v1.1.0            | |
+| |   [x] Git                Git.Git           Ready | | [10:14:05] Installing...                 | |
+| |   [x] VSCode             Microsoft.VSCode  Ready | | [10:14:15] [SUCCESS] Git                 | |
+| | ▼ System Utilities (8/8)           [Deselect All]| |                                          | |
 | |   [x] 7-Zip              7zip.7zip         Ready | |                                          | |
 | +--------------------------------------------------+ +------------------------------------------+ |
 |---------------------------------------------------------------------------------------------------|

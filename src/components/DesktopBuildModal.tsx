@@ -31,11 +31,11 @@ export const DesktopBuildModal: React.FC<DesktopBuildModalProps> = ({
         {/* Header */}
         <div className="flex items-center justify-between pb-4 border-b border-slate-800 shrink-0">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl overflow-hidden bg-slate-950 border border-indigo-500/30 shadow-md flex items-center justify-center shrink-0">
+            <div className="w-10 h-10 rounded-xl bg-slate-950 border border-indigo-500/30 shadow-md flex items-center justify-center shrink-0 p-0.5">
               <img
-                src="/app-icon.svg"
+                src="/app-icon.png"
                 alt="Winget Package Manager Icon"
-                className="w-full h-full object-cover"
+                className="w-full h-full object-contain"
                 referrerPolicy="no-referrer"
               />
             </div>

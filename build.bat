@@ -59,8 +59,10 @@ if not exist "node_modules\" (
 echo.
 
 :: 4. Build Native Tauri Desktop Application
-echo [4/4] Compiling native release build with Tauri...
-echo  - This compiles Vite frontend assets and produces optimized Rust release binaries.
+echo [4/4] Compiling native release build with Tauri (v1.1.0)...
+echo  - Cleaning cached executable resource table so new app icon is embedded...
+cargo clean -p winget-gui --release --manifest-path src-tauri\Cargo.toml >nul 2>&1
+echo  - Compiling Vite frontend assets and producing optimized Rust release binaries...
 echo  - Please wait, this may take a couple of minutes...
 echo.
 
@@ -72,9 +74,13 @@ if %ERRORLEVEL% neq 0 (
     exit /b %ERRORLEVEL%
 )
 
+:: Refresh Windows Explorer icon cache so desktop & taskbar show the new 3D icon immediately
+ie4uinit.exe -show >nul 2>&1
+ie4uinit.exe -ClearIconCache >nul 2>&1
+
 echo.
 echo ============================================================
-echo   Build Completed Successfully!
+echo   Build Completed Successfully! (v1.1.0)
 echo ============================================================
 echo.
 
