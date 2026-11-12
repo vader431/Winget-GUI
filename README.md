@@ -49,6 +49,7 @@ A comprehensive automation toolset and desktop application for batch installing,
   - **Visual Progress Telemetry**: Integrated Recharts circular progress gauge alongside overall percentage and active task marquee bars, plus a fixed-height scrollable live log viewer.
   - **Global Keyboard Shortcuts**: Complete keyboard navigation for power users (`Ctrl+S`, `Ctrl+F`, `Ctrl+R`, `Ctrl+1/2/3`, `Esc`).
   - **Smart Conflict & Exit Code Remediation**: Translates Winget hex exit codes (`0x8A150049` / `2316632137` MSI failure, `0x8A150057` / `2316632151` file in use) and automatically terminates conflicting background processes (e.g., `EpicGamesLauncher.exe`, `ffmpeg.exe`) before retrying.
+- 🎨 **Official 3D Brand App Icon**: Precision-crafted isometric 3D package cube with glowing vortex core, Windows chevron, and luminous terminal prompt glyph (`>_`), rendered in vector SVG (`/public/app-icon.svg`), high-DPI web favicon, and multi-size Windows desktop icons (`.ico` / `.png`).
 - 📦 **Multi-Source Support**: Native support for standard community manifests (`winget`) and Microsoft Store apps (`msstore`).
 - 🔄 **Cross-Version PowerShell Support**: CLI and WinForms scripts are compatible with both **Windows PowerShell 5.1** and **PowerShell 7+ (`pwsh`)**.
 

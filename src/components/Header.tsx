@@ -1,5 +1,4 @@
-import React from 'react';
-import { Terminal, Download, Upload, Settings, FileCode, CheckCircle2, Laptop } from 'lucide-react';
+import { Download, Upload, Settings, FileCode, CheckCircle2, Laptop } from 'lucide-react';
 import { SystemStatus } from '../types';
 
 interface HeaderProps {
@@ -27,8 +26,13 @@ export const Header: React.FC<HeaderProps> = ({
     <header className="border-b border-slate-800 bg-slate-900/90 backdrop-blur-md sticky top-0 z-20 px-6 py-4">
       <div className="max-w-7xl mx-auto flex flex-col md:flex-row md:items-center md:justify-between gap-4">
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-blue-600 via-indigo-600 to-sky-500 flex items-center justify-center shadow-lg shadow-blue-500/20 ring-1 ring-white/10">
-            <Terminal className="w-5 h-5 text-white" />
+          <div className="w-10 h-10 rounded-xl overflow-hidden bg-slate-950 border border-sky-500/30 shadow-lg shadow-blue-500/20 flex items-center justify-center shrink-0 group">
+            <img
+              src="/app-icon.svg"
+              alt="Winget Package Manager Icon"
+              className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-110"
+              referrerPolicy="no-referrer"
+            />
           </div>
           <div>
             <div className="flex items-center gap-2 flex-wrap">
