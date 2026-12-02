@@ -2,10 +2,12 @@ import React, { useState, useRef, useEffect } from 'react';
 import { PackageItem, UpdatePackageItem, InstalledPackageItem, LogEntry, InstallOptions, SystemStatus, CatalogPreset } from './types';
 import { BUILTIN_PRESETS } from './data/presets';
 import { INITIAL_PACKAGES } from './data/packages';
-import { executeLiveWingetStream, terminateProcess, scanInstalledPackages } from './utils/winget';
+import { executeLiveWingetStream, terminateProcess, scanInstalledPackages, listWingetPins, pinWingetPackage, unpinWingetPackage } from './utils/winget';
 import { translateWingetExitCode } from './utils/wingetErrorCodes';
-import { isTauriApp, checkTauriSystemStatus, scanTauriUpdates, cancelTauriExecution } from './utils/tauriBridge';
+import { isTauriApp, checkTauriSystemStatus, scanTauriUpdates, cancelTauriExecution, relaunchTauriAsAdmin } from './utils/tauriBridge';
 import { Header } from './components/Header';
+import { ToastContainer, ToastItem } from './components/ToastContainer';
+import { useTheme } from './hooks/useTheme';
 import { InstallTab } from './components/InstallTab';
 import { UpdatesTab } from './components/UpdatesTab';
 import { UninstallTab } from './components/UninstallTab';
@@ -52,7 +54,10 @@ export function App() {
   }, [packages]);
 
   const [updates, setUpdates] = useState<UpdatePackageItem[]>([]);
+  const [pinnedIds, setPinnedIds] = useState<string[]>([]);
   const [installedPackages, setInstalledPackages] = useState<InstalledPackageItem[]>([]);
+  const [toasts, setToasts] = useState<ToastItem[]>([]);
+  const { theme, cycleTheme } = useTheme();
   const [activeTab, setActiveTab] = useState<'install' | 'updates' | 'uninstall'>('install');
   const [activePresetId, setActivePresetId] = useState<string | null>('all');
   const [customPresets, setCustomPresets] = useState<CatalogPreset[]>(() => {
@@ -202,6 +207,49 @@ export function App() {
         ? 'Updates tab ready.'
         : 'Uninstall tab ready.'
     );
+  };
+
+  const addToast = (message: string, type: ToastItem['type'] = 'info') => {
+    const id = `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    setToasts((prev) => [...prev, { id, message, type }]);
+    setTimeout(() => {
+      setToasts((prev) => prev.filter((t) => t.id !== id));
+    }, 3500);
+  };
+
+  const handleTogglePin = async (id: string) => {
+    const isPinned = pinnedIds.includes(id);
+    const res = isPinned ? await unpinWingetPackage(id) : await pinWingetPackage(id);
+    if (res.success) {
+      setPinnedIds((prev) => (isPinned ? prev.filter((p) => p !== id) : [...prev, id]));
+      addToast(isPinned ? `Unpinned ${id}` : `Pinned ${id}`, 'success');
+      addLog(isPinned ? `Unpinned package ${id}.` : `Pinned package ${id} (excluded from upgrades).`, 'INFO');
+    } else {
+      addToast(res.message || `Failed to ${isPinned ? 'unpin' : 'pin'} ${id}`, 'error');
+      addLog(res.message || `Failed to ${isPinned ? 'unpin' : 'pin'} ${id}.`, 'WARNING');
+    }
+  };
+
+  const handleElevate = async () => {
+    addLog('Requesting UAC elevation to relaunch as Administrator...', 'INFO');
+    try {
+      if (isTauriApp()) {
+        const res = await relaunchTauriAsAdmin();
+        if (!res.success) {
+          addLog(res.message || 'Elevation cancelled or failed.', 'WARNING');
+        }
+      } else {
+        const res = await fetch('/api/system/elevate', { method: 'POST' });
+        const data = await res.json();
+        if (data.success) {
+          addLog(data.message || 'Elevated server launched.', 'SUCCESS');
+        } else {
+          addLog(data.message || 'Elevation cancelled or failed.', 'WARNING');
+        }
+      }
+    } catch (err: any) {
+      addLog(`Elevation failed: ${err?.message || String(err)}`, 'ERROR');
+    }
   };
 
   const handleTogglePackage = (id: string) => {
@@ -1060,6 +1108,9 @@ export function App() {
         onOpenDesktopBuild={() => setShowDesktopBuild(true)}
         onExportJson={handleExportJson}
         onImportJson={handleImportJson}
+        onElevate={handleElevate}
+        theme={theme}
+        onCycleTheme={cycleTheme}
         packageCount={packages.length}
         selectedCount={selectedPackages.length}
         systemStatus={systemStatus}
@@ -1218,6 +1269,8 @@ export function App() {
                 isScanning={isScanning}
                 onScanUpdates={handleScanUpdates}
                 onToggleUpdate={handleToggleUpdate}
+                pinnedIds={pinnedIds}
+                onTogglePin={handleTogglePin}
                 isBusy={isBusy}
               />
             ) : (
@@ -1282,6 +1335,10 @@ export function App() {
         isOpen={showDesktopBuild}
         onClose={() => setShowDesktopBuild(false)}
         systemStatus={systemStatus}
+      />
+      <ToastContainer
+        toasts={toasts}
+        onDismiss={(id) => setToasts((prev) => prev.filter((t) => t.id !== id))}
       />
     </div>
   );

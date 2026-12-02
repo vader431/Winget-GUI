@@ -140,6 +140,31 @@ function diagnoseWingetExitCode(code: number | null, packageId?: string): { diag
         ],
       };
 
+    case 2147958056: // 0x80073D28
+      return {
+        diagnosis: `Administrator Privileges Required (${hex} / ERROR_INSTALL_ADMINISTRATOR_REQUIRED).`,
+        tips: [
+          'This package requires elevated Administrator privileges to install or upgrade.',
+          'Restart your terminal/dev server or the desktop app as Administrator and retry.',
+        ],
+      };
+
+    case 2147958018: // 0x80073D02
+      return {
+        diagnosis: `Package Resources In Use (${hex} / ERROR_PACKAGES_IN_USE).`,
+        tips: [
+          'Close the application completely (including system tray/background processes) and retry.',
+        ],
+      };
+
+    case 2147942405: // 0x80070005
+      return {
+        diagnosis: `Access Denied (${hex} / E_ACCESSDENIED).`,
+        tips: [
+          'Run the terminal or desktop app as Administrator.',
+        ],
+      };
+
     case 1603:
       return {
         diagnosis: `Windows Installer Fatal Error (1603 / ERROR_INSTALL_FAILURE).`,
@@ -172,10 +197,27 @@ app.post('/api/system/kill-process', async (req: Request, res: Response) => {
 });
 
 
+// Helper to check if current process has Administrator privileges on Windows
+async function checkIsAdmin(): Promise<boolean> {
+  if (process.platform !== 'win32') return false;
+  return new Promise((resolve) => {
+    try {
+      const proc = spawn('net', ['session'], { shell: true });
+      proc.on('error', () => resolve(false));
+      proc.on('close', (code) => resolve(code === 0));
+    } catch {
+      resolve(false);
+    }
+  });
+}
+
 // 1. System Status Endpoint
 app.get('/api/system/status', async (req: Request, res: Response) => {
   const isWindows = process.platform === 'win32';
-  const { available, version } = await checkWingetAvailable();
+  const [{ available, version }, isAdmin] = await Promise.all([
+    checkWingetAvailable(),
+    checkIsAdmin(),
+  ]);
 
   res.json({
     platform: process.platform,
@@ -184,7 +226,46 @@ app.get('/api/system/status', async (req: Request, res: Response) => {
     wingetVersion: version,
     nodeVersion: process.version,
     host: req.hostname,
+    isAdmin,
   });
+});
+
+// Relaunch Express Dev Server with Administrator privileges (UAC prompt)
+app.post('/api/system/elevate', async (_req: Request, res: Response) => {
+  if (process.platform !== 'win32') {
+    res.status(400).json({ success: false, message: 'Elevation is only supported on Windows.' });
+    return;
+  }
+
+  const cwd = process.cwd().replace(/'/g, "''");
+  const psCommand = `Start-Process powershell -ArgumentList '-NoExit','-Command','Set-Location ''${cwd}''; npm run dev' -Verb RunAs`;
+
+  try {
+    const proc = spawn('powershell', ['-NoProfile', '-WindowStyle', 'Hidden', '-Command', psCommand], {
+      shell: false,
+    });
+
+    proc.on('error', (err) => {
+      res.status(500).json({ success: false, message: err.message });
+    });
+
+    proc.on('close', (code) => {
+      if (code === 0) {
+        res.json({
+          success: true,
+          message: 'Elevated server launched in a new Administrator PowerShell window. Closing non-elevated instance...',
+        });
+        setTimeout(() => process.exit(0), 600);
+      } else {
+        res.json({
+          success: false,
+          message: 'UAC elevation was cancelled or failed.',
+        });
+      }
+    });
+  } catch (err: any) {
+    res.status(500).json({ success: false, message: err.message });
+  }
 });
 
 // 2. Parse winget upgrade tabular output
@@ -448,6 +529,87 @@ app.get('/api/winget/scan', async (req: Request, res: Response) => {
       error: err.message,
       updates: [],
     });
+  }
+});
+
+// Winget Pinning Endpoints (list, add, remove)
+app.get('/api/winget/pins', async (_req: Request, res: Response) => {
+  const { available } = await checkWingetAvailable();
+  if (!available) {
+    res.json({ success: false, pinnedIds: [] });
+    return;
+  }
+
+  try {
+    const proc = spawn('winget', ['pin', 'list', '--accept-source-agreements'], { shell: true });
+    let stdout = '';
+    proc.stdout.on('data', (d) => (stdout += d.toString()));
+    proc.on('close', () => {
+      const lines = stdout.split(/\r?\n/);
+      let headerIdx = -1;
+      for (let i = 0; i < lines.length; i++) {
+        if (/^\s*Name\s+Id\s+Version/i.test(lines[i])) {
+          headerIdx = i;
+          break;
+        }
+      }
+      const pinnedIds: string[] = [];
+      if (headerIdx >= 0) {
+        const header = lines[headerIdx];
+        const idStart = header.indexOf('Id');
+        const verStart = header.indexOf('Version');
+        for (let i = headerIdx + 1; i < lines.length; i++) {
+          const line = lines[i];
+          if (!line || !line.trim() || /^\s*-+\s*$/.test(line) || line.length <= idStart) continue;
+          const id = line.substring(idStart, verStart > idStart ? verStart : line.length).trim();
+          if (id) pinnedIds.push(id);
+        }
+      }
+      res.json({ success: true, pinnedIds });
+    });
+    proc.on('error', () => res.json({ success: false, pinnedIds: [] }));
+  } catch {
+    res.json({ success: false, pinnedIds: [] });
+  }
+});
+
+app.post('/api/winget/pin', async (req: Request, res: Response) => {
+  const { id } = req.body as { id?: string };
+  if (!id) {
+    res.status(400).json({ success: false, message: 'Missing package id' });
+    return;
+  }
+  try {
+    const proc = spawn('winget', ['pin', 'add', '--id', `"${id}"`, '--accept-source-agreements'], { shell: true });
+    let output = '';
+    proc.stdout.on('data', (d) => (output += d.toString()));
+    proc.stderr.on('data', (d) => (output += d.toString()));
+    proc.on('close', (code) => {
+      res.json({ success: code === 0, exitCode: code, message: output.trim() });
+    });
+    proc.on('error', (err) => res.status(500).json({ success: false, message: err.message }));
+  } catch (err: any) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+app.post('/api/winget/unpin', async (req: Request, res: Response) => {
+  const { id } = req.body as { id?: string };
+  if (!id) {
+    res.status(400).json({ success: false, message: 'Missing package id' });
+    return;
+  }
+  try {
+    const proc = spawn('winget', ['pin', 'remove', '--id', `"${id}"`, '--accept-source-agreements'], { shell: true });
+    let output = '';
+    proc.stdout.on('data', (d) => (output += d.toString()));
+    proc.stderr.on('data', (d) => (output += d.toString()));
+    proc.on('close', (code) => {
+      res.json({ success: code === 0, exitCode: code, message: output.trim() });
+    });
+    proc.on('error', (err) => res.status(500).json({ success: false, message: err.message }));
+  } catch (err: any) {
+    res.status(500).json({ success: false, message: err.message });
   }
 });
 

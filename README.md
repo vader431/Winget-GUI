@@ -88,6 +88,7 @@ Winget-Install-Packages/
 ├── Winget-Install-Packages-GUI.ps1 # Asynchronous WinForms GUI application
 ├── setup.bat                       # 1-click prerequisite validation & npm setup script
 ├── build.bat                       # 1-click native desktop compilation (Tauri .exe / .msi) + icon cache refresh
+├── build-installers.ps1            # PowerShell script to build & collect .exe, NSIS, and .msi installers
 ├── server.ts                       # Express + Vite live backend for winget streaming & search
 ├── src/                            # React 19 + TypeScript frontend source
 │   ├── App.tsx                     # Main state, persistence, presets, and execution controller
@@ -99,7 +100,7 @@ Winget-Install-Packages/
 │   ├── tauri.conf.json             # Tauri window and bundler configuration
 │   ├── icons/                      # Multi-resolution 32-bit RGBA desktop icons (.ico, .png, .icns)
 │   └── src/                        # Native Rust commands (lib.rs, main.rs)
-├── todo.md                         # Project roadmap, completed milestones, and backlog
+├── TODO.md                         # Project roadmap, completed milestones, and backlog
 ├── AGENTS.md                       # Agent instructions and workspace documentation
 └── README.md                       # Project documentation
 ```
@@ -306,7 +307,7 @@ Triggers automatically on version tags matching `v*` (e.g., `v1.0.0`):
 
 ## 🗺️ Roadmap & To-Do
 
-See [`todo.md`](todo.md) for the complete project roadmap, completed v1.0.0 deliverables, and upcoming v1.1.0+ features (including live `winget search` querying, package pinning, and WinGet DSC `.winget` configuration export).
+See [`TODO.md`](TODO.md) for the complete project roadmap, completed deliverables, and upcoming features.
 
 ---
 

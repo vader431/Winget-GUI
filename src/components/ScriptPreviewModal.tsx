@@ -3,10 +3,11 @@ import { PackageItem, InstallOptions } from '../types';
 import {
   generatePowerShellScript,
   generatePowerShellUninstallScript,
+  generateWingetDscYaml,
   getWingetInstallCommand,
   getWingetUninstallCommand,
 } from '../utils/winget';
-import { Copy, Download, X, Check, Terminal, FileCode, Trash2 } from 'lucide-react';
+import { Copy, Download, X, Check, Terminal, FileCode, Trash2, FileSpreadsheet } from 'lucide-react';
 
 interface ScriptPreviewModalProps {
   isOpen: boolean;
@@ -21,7 +22,7 @@ export const ScriptPreviewModal: React.FC<ScriptPreviewModalProps> = ({
   selectedPackages,
   options,
 }) => {
-  const [tab, setTab] = useState<'script' | 'cli' | 'uninstall'>('script');
+  const [tab, setTab] = useState<'script' | 'cli' | 'uninstall' | 'dsc'>('script');
   const [copied, setCopied] = useState(false);
 
   if (!isOpen) return null;
@@ -31,9 +32,16 @@ export const ScriptPreviewModal: React.FC<ScriptPreviewModalProps> = ({
     .map((p) => getWingetInstallCommand(p, options))
     .join('\n');
   const uninstallContent = generatePowerShellUninstallScript(selectedPackages, options);
+  const dscContent = generateWingetDscYaml(selectedPackages);
 
   const activeContent =
-    tab === 'script' ? scriptContent : tab === 'cli' ? cliContent : uninstallContent;
+    tab === 'script'
+      ? scriptContent
+      : tab === 'cli'
+      ? cliContent
+      : tab === 'dsc'
+      ? dscContent
+      : uninstallContent;
 
   const handleCopy = async () => {
     try {
@@ -51,6 +59,8 @@ export const ScriptPreviewModal: React.FC<ScriptPreviewModalProps> = ({
         ? 'Winget-Install-Packages.ps1'
         : tab === 'uninstall'
         ? 'Winget-Uninstall-Packages.ps1'
+        : tab === 'dsc'
+        ? 'configuration.winget'
         : 'winget-commands.bat';
     const blob = new Blob([activeContent], { type: 'text/plain;charset=utf-8' });
     const url = URL.createObjectURL(blob);
@@ -119,6 +129,17 @@ export const ScriptPreviewModal: React.FC<ScriptPreviewModalProps> = ({
           >
             <FileCode className="w-3.5 h-3.5" />
             <span>Raw Winget Commands ({selectedPackages.length})</span>
+          </button>
+          <button
+            onClick={() => setTab('dsc')}
+            className={`flex items-center gap-1.5 px-3 py-2 text-xs font-medium border-b-2 transition cursor-pointer ${
+              tab === 'dsc'
+                ? 'border-teal-500 text-teal-400'
+                : 'border-transparent text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            <FileSpreadsheet className="w-3.5 h-3.5 text-teal-400" />
+            <span>WinGet DSC (.winget)</span>
           </button>
         </div>
 

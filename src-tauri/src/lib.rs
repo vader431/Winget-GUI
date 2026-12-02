@@ -15,6 +15,7 @@ pub struct SystemStatusInfo {
     pub is_windows: bool,
     pub winget_available: bool,
     pub winget_version: Option<String>,
+    pub is_admin: bool,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -118,15 +119,78 @@ async fn check_system_status() -> Result<SystemStatusInfo, String> {
             _ => (false, None),
         };
 
+        let is_admin = if is_windows {
+            let mut admin_cmd = Command::new("cmd");
+            admin_cmd.args(["/C", "net", "session"]);
+            admin_cmd.stdin(Stdio::null());
+            admin_cmd.stdout(Stdio::null());
+            admin_cmd.stderr(Stdio::null());
+            configure_silent_command(&mut admin_cmd);
+            admin_cmd.status().map(|s| s.success()).unwrap_or(false)
+        } else {
+            false
+        };
+
         SystemStatusInfo {
             platform,
             is_windows,
             winget_available,
             winget_version,
+            is_admin,
         }
     })
     .await
     .map_err(|e| e.to_string())
+}
+
+/// Relaunch the Tauri desktop application with Administrator privileges (UAC prompt)
+#[tauri::command]
+async fn relaunch_as_admin(app: AppHandle) -> Result<CommandResult, String> {
+    if !cfg!(target_os = "windows") {
+        return Ok(CommandResult {
+            success: false,
+            exit_code: 1,
+            message: Some("Elevation is only supported on Windows.".to_string()),
+        });
+    }
+
+    let exe_path = std::env::current_exe().map_err(|e| e.to_string())?;
+    let exe_str = exe_path.to_string_lossy().to_string();
+
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        let escaped = exe_str.replace('\'', "''");
+        let ps_script = format!("Start-Process -FilePath '{}' -Verb RunAs", escaped);
+        let mut cmd = Command::new("powershell");
+        cmd.args(["-NoProfile", "-WindowStyle", "Hidden", "-Command", &ps_script]);
+        cmd.stdin(Stdio::null());
+        configure_silent_command(&mut cmd);
+
+        match cmd.status() {
+            Ok(status) if status.success() => CommandResult {
+                success: true,
+                exit_code: 0,
+                message: Some("Relaunching with Administrator privileges...".to_string()),
+            },
+            Ok(status) => CommandResult {
+                success: false,
+                exit_code: status.code().unwrap_or(1),
+                message: Some("UAC elevation was cancelled or failed.".to_string()),
+            },
+            Err(e) => CommandResult {
+                success: false,
+                exit_code: 1,
+                message: Some(e.to_string()),
+            },
+        }
+    })
+    .await
+    .map_err(|e| e.to_string())?;
+
+    if result.success {
+        app.exit(0);
+    }
+
+    Ok(result)
 }
 
 /// Terminate conflicting process by name (e.g. EpicGamesLauncher.exe, ffmpeg.exe) asynchronously
@@ -172,6 +236,108 @@ async fn cancel_winget_execution(app: AppHandle) -> Result<CommandResult, String
             message: Some("No active process to terminate".to_string()),
         })
     }
+}
+
+/// List pinned package IDs using winget pin list
+#[tauri::command]
+async fn list_winget_pins() -> Result<Vec<String>, String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        let mut cmd = Command::new("winget");
+        cmd.args(["pin", "list", "--accept-source-agreements"]);
+        cmd.stdin(Stdio::null());
+        configure_silent_command(&mut cmd);
+
+        let output = cmd.output().map_err(|e| e.to_string())?;
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        let lines: Vec<&str> = stdout.lines().collect();
+
+        let mut header_idx = None;
+        for (idx, line) in lines.iter().enumerate() {
+            if line.contains("Name") && line.contains("Id") && line.contains("Version") {
+                header_idx = Some(idx);
+                break;
+            }
+        }
+
+        let mut pinned = Vec::new();
+        if let Some(idx) = header_idx {
+            let header = lines[idx];
+            let id_start = header.find("Id").unwrap_or(0);
+            let ver_start = header.find("Version").unwrap_or(id_start);
+
+            for line in lines.iter().skip(idx + 1) {
+                let trimmed = line.trim();
+                if trimmed.is_empty() || trimmed.starts_with('-') || line.len() <= id_start {
+                    continue;
+                }
+                let end = if ver_start > id_start {
+                    std::cmp::min(line.len(), ver_start)
+                } else {
+                    line.len()
+                };
+                let id = line[id_start..end].trim().to_string();
+                if !id.is_empty() {
+                    pinned.push(id);
+                }
+            }
+        }
+
+        Ok(pinned)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Pin a package to exclude it from bulk upgrades
+#[tauri::command]
+async fn pin_winget_package(package_id: String) -> Result<CommandResult, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut cmd = Command::new("winget");
+        cmd.args(["pin", "add", "--id", &package_id, "--accept-source-agreements"]);
+        cmd.stdin(Stdio::null());
+        configure_silent_command(&mut cmd);
+
+        match cmd.output() {
+            Ok(out) => CommandResult {
+                success: out.status.success(),
+                exit_code: out.status.code().unwrap_or(1),
+                message: Some(String::from_utf8_lossy(&out.stdout).trim().to_string()),
+            },
+            Err(e) => CommandResult {
+                success: false,
+                exit_code: 1,
+                message: Some(e.to_string()),
+            },
+        }
+    })
+    .await
+    .map_err(|e| e.to_string())
+}
+
+/// Unpin a previously pinned package
+#[tauri::command]
+async fn unpin_winget_package(package_id: String) -> Result<CommandResult, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut cmd = Command::new("winget");
+        cmd.args(["pin", "remove", "--id", &package_id, "--accept-source-agreements"]);
+        cmd.stdin(Stdio::null());
+        configure_silent_command(&mut cmd);
+
+        match cmd.output() {
+            Ok(out) => CommandResult {
+                success: out.status.success(),
+                exit_code: out.status.code().unwrap_or(1),
+                message: Some(String::from_utf8_lossy(&out.stdout).trim().to_string()),
+            },
+            Err(e) => CommandResult {
+                success: false,
+                exit_code: 1,
+                message: Some(e.to_string()),
+            },
+        }
+    })
+    .await
+    .map_err(|e| e.to_string())
 }
 
 /// Scan for available winget upgrades asynchronously on worker thread pool
@@ -630,7 +796,11 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             check_system_status,
+            relaunch_as_admin,
             scan_winget_updates,
+            list_winget_pins,
+            pin_winget_package,
+            unpin_winget_package,
             scan_winget_installed,
             search_winget_packages,
             execute_winget_stream,

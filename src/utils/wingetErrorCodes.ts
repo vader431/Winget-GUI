@@ -118,6 +118,57 @@ export function translateWingetExitCode(exitCode: number, packageId?: string): W
         ],
       };
 
+    case 2147958056: // 0x80073D28
+      return {
+        code: exitCode,
+        hex,
+        title: 'Administrator Privileges Required (0x80073D28)',
+        description:
+          'The package installation or upgrade failed because Administrator privileges are required (ERROR_INSTALL_ADMINISTRATOR_REQUIRED).',
+        remediation: [
+          'Close this app/server and re-launch your terminal (or the Winget Package Manager desktop app) as Administrator.',
+          'Right-click PowerShell / Terminal / Winget-GUI.exe and select "Run as administrator", then retry.',
+        ],
+      };
+
+    case 2147958018: // 0x80073D02
+      return {
+        code: exitCode,
+        hex,
+        title: 'Package Resources Currently In Use (0x80073D02)',
+        description:
+          'The package could not be installed or updated because files or resources it modifies are currently in use (ERROR_PACKAGES_IN_USE).',
+        remediation: [
+          'Close the application completely (including background or system tray processes) and retry.',
+          'Check Task Manager if a background process is still running.',
+        ],
+      };
+
+    case 2147942405: // 0x80070005
+      return {
+        code: exitCode,
+        hex,
+        title: 'Access Denied (0x80070005)',
+        description:
+          'Windows denied access during installation or upgrade (E_ACCESSDENIED).',
+        remediation: [
+          'Run the terminal or desktop application as Administrator.',
+          'Ensure no antivirus or file lock is blocking the installer.',
+        ],
+      };
+
+    case 2316632081: // 0x8A150011
+      return {
+        code: exitCode,
+        hex,
+        title: 'No Applicable Installer Found (0x8A150011)',
+        description:
+          'Winget could not find an installer compatible with your system architecture or Windows version.',
+        remediation: [
+          'Check if the package supports your OS version and CPU architecture (x64/ARM64).',
+        ],
+      };
+
     case 1603:
       return {
         code: exitCode,

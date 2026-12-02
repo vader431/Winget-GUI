@@ -1,12 +1,14 @@
 import React from 'react';
 import { UpdatePackageItem } from '../types';
-import { RefreshCw, ArrowUpRight, CheckCircle2 } from 'lucide-react';
+import { RefreshCw, ArrowUpRight, CheckCircle2, Pin, PinOff } from 'lucide-react';
 
 interface UpdatesTabProps {
   updates: UpdatePackageItem[];
   isScanning: boolean;
   onScanUpdates: () => void;
   onToggleUpdate: (id: string) => void;
+  pinnedIds?: string[];
+  onTogglePin?: (id: string) => void;
   isBusy: boolean;
 }
 
@@ -15,6 +17,8 @@ export const UpdatesTab: React.FC<UpdatesTabProps> = ({
   isScanning,
   onScanUpdates,
   onToggleUpdate,
+  pinnedIds = [],
+  onTogglePin,
   isBusy,
 }) => {
   const getStatusBadge = (status?: string) => {
@@ -163,8 +167,33 @@ export const UpdatesTab: React.FC<UpdatesTabProps> = ({
                     </span>
                   </td>
                   <td className="py-2.5 px-3">
-                    {getStatusBadge(pkg.status)}
+                    {pinnedIds.includes(pkg.id) ? (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-amber-500/15 text-amber-300 border border-amber-500/30">
+                        <Pin className="w-3 h-3" />
+                        Pinned
+                      </span>
+                    ) : (
+                      getStatusBadge(pkg.status)
+                    )}
                   </td>
+                  {onTogglePin && (
+                    <td className="py-2.5 px-3 text-center" onClick={(e) => e.stopPropagation()}>
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() => onTogglePin(pkg.id)}
+                        title={pinnedIds.includes(pkg.id) ? 'Unpin package (allow upgrades)' : 'Pin package (exclude from upgrades)'}
+                        className={`inline-flex items-center gap-1 px-2 py-1 rounded text-[11px] font-sans font-medium border transition cursor-pointer disabled:opacity-40 ${
+                          pinnedIds.includes(pkg.id)
+                            ? 'bg-amber-500/20 text-amber-300 border-amber-500/40 hover:bg-amber-500/30'
+                            : 'bg-slate-800/80 text-slate-400 border-slate-700 hover:text-slate-200 hover:bg-slate-700'
+                        }`}
+                      >
+                        {pinnedIds.includes(pkg.id) ? <PinOff className="w-3 h-3" /> : <Pin className="w-3 h-3" />}
+                        <span>{pinnedIds.includes(pkg.id) ? 'Unpin' : 'Pin'}</span>
+                      </button>
+                    </td>
+                  )}
                 </tr>
               ))
             )}

@@ -26,19 +26,21 @@ This document tracks completed milestones, active engineering tasks, and planned
 - [x] **MSI & Process Lock Remediation**: Automated detection, human-readable hex error translation (`0x8A150049` for Epic Games Launcher, `0x8A150057` for FFmpeg), and 1-click conflicting process termination (`taskkill`) + retry.
 - [x] **Tauri v2 Native Desktop Application (`src-tauri`)**: Standalone native Windows desktop executable (`.exe` / `.msi`) using Rust IPC commands (`check_system_status`, `scan_winget_updates`, `scan_winget_installed`, `search_winget_packages`, `execute_winget_stream`, `kill_conflicting_process`).
 - [x] **Official 3D Brand App Icon**: Transparent 32-bit RGBA Fluent Blue 3D isometric package cube icon deployed across Tauri desktop icons (`src-tauri/icons/icon.ico`, `icon.png`, `32x32.png`, `128x128.png`, `128x128@2x.png`, `Square*Logo.png`), runtime window setup hook, WinForms GUI window icon, and web assets (`/public/app-icon.png`, `/public/app-icon.svg`, `/public/favicon.ico`).
+- [x] **Run as Admin Elevation & `0x80073D28` Diagnostics**: Live Administrator status detection, UAC elevation button (`relaunch_as_admin` in Tauri, `/api/system/elevate` in Express), and expanded Windows/MSIX error code translations.
+- [x] **Package Pinning (`winget pin`)**: Pin/unpin applications in the Updates tab to exclude them from bulk upgrades.
+- [x] **WinGet Configure (`.winget` DSC) Export**: Generate and download `configuration.winget` YAML from the Script Preview modal.
+- [x] **Dark / Light / System Theme Switcher & Toast Notifications**: Persistent theme switching in the header and non-intrusive toast notifications.
+- [x] **Desktop Installer Build Script (`build-installers.ps1`)**: PowerShell script to build and collect `.exe`, NSIS, and `.msi` installers into `dist-installers/`.
 
 ---
 
 ## 🚧 In Progress & Short-Term Backlog (v1.2.0)
 
 - [ ] **Scheduled Update Checks**: Optional background timer / Windows Task Scheduler integration to notify users when new `winget upgrade` packages are available.
-- [ ] **Package Pinning (`winget pin`)**: Allow users to pin specific application versions in the Updates tab so they are excluded from bulk upgrades.
 - [ ] **System Restore Point Creation**: Optional pre-install hook to create a Windows System Restore Point before running large batch installations or upgrades.
 
 ---
 
 ## 🔮 Future Enhancements (v1.3.0+)
 
-- [ ] **Winget Configure (`.winget` DSC) Export**: Export selected packages and system settings as a WinGet Configuration YAML file (`configuration.winget`).
-- [ ] **Dark / Light / System Theme Switcher**: Customizable UI themes while preserving high-contrast readability.
 - [ ] **Checksum & Installer Log Inspection**: Direct viewer for `%LOCALAPPDATA%\Packages\Microsoft.DesktopAppInstaller_8wekyb3d8bbwe\LocalState\DiagOutputDir` logs when an installer fails.

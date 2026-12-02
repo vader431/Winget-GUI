@@ -1,5 +1,6 @@
-import { Download, Upload, Settings, FileCode, CheckCircle2, Laptop } from 'lucide-react';
+import { Download, Upload, Settings, FileCode, CheckCircle2, Laptop, ShieldCheck, ShieldAlert, Sun, Moon, Monitor } from 'lucide-react';
 import { SystemStatus } from '../types';
+import { ThemeMode } from '../hooks/useTheme';
 
 interface HeaderProps {
   onOpenSettings: () => void;
@@ -7,6 +8,9 @@ interface HeaderProps {
   onOpenDesktopBuild: () => void;
   onExportJson: () => void;
   onImportJson: (e: React.ChangeEvent<HTMLInputElement>) => void;
+  onElevate?: () => void;
+  theme?: ThemeMode;
+  onCycleTheme?: () => void;
   packageCount: number;
   selectedCount: number;
   systemStatus: SystemStatus | null;
@@ -18,6 +22,9 @@ export const Header: React.FC<HeaderProps> = ({
   onOpenDesktopBuild,
   onExportJson,
   onImportJson,
+  onElevate,
+  theme = 'dark',
+  onCycleTheme,
   packageCount,
   selectedCount,
   systemStatus,
@@ -57,6 +64,28 @@ export const Header: React.FC<HeaderProps> = ({
                     <span className="w-2 h-2 rounded-full bg-amber-400"></span>
                     Host: {systemStatus.platform}
                   </span>
+                )
+              )}
+
+              {systemStatus?.isWindows && (
+                systemStatus.isAdmin ? (
+                  <span
+                    className="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30"
+                    title="Running with Administrator privileges"
+                  >
+                    <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
+                    Admin
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={onElevate}
+                    className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 transition cursor-pointer"
+                    title="Relaunch with Administrator privileges (fixes 0x80073D28 errors)"
+                  >
+                    <ShieldAlert className="w-3.5 h-3.5 text-amber-400" />
+                    <span>Run as Admin</span>
+                  </button>
                 )
               )}
             </div>
@@ -109,6 +138,24 @@ export const Header: React.FC<HeaderProps> = ({
               className="hidden"
             />
           </label>
+
+          {onCycleTheme && (
+            <button
+              type="button"
+              onClick={onCycleTheme}
+              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium text-slate-200 border border-slate-700 transition cursor-pointer"
+              title={`Theme: ${theme} (click to switch)`}
+            >
+              {theme === 'light' ? (
+                <Sun className="w-3.5 h-3.5 text-amber-400" />
+              ) : theme === 'system' ? (
+                <Monitor className="w-3.5 h-3.5 text-sky-400" />
+              ) : (
+                <Moon className="w-3.5 h-3.5 text-indigo-400" />
+              )}
+              <span className="hidden sm:inline capitalize">{theme}</span>
+            </button>
+          )}
 
           <button
             onClick={onOpenSettings}

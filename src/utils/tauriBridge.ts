@@ -16,6 +16,7 @@ export async function checkTauriSystemStatus(): Promise<SystemStatus | null> {
       is_windows: boolean;
       winget_available: boolean;
       winget_version: string | null;
+      is_admin?: boolean;
     }>('check_system_status');
 
     return {
@@ -26,10 +27,24 @@ export async function checkTauriSystemStatus(): Promise<SystemStatus | null> {
       nodeVersion: 'Tauri Native',
       host: 'localhost (Desktop Native)',
       isTauri: true,
+      isAdmin: result.is_admin ?? false,
     };
   } catch (err) {
     console.warn('Error invoking Tauri check_system_status:', err);
     return null;
+  }
+}
+
+export async function relaunchTauriAsAdmin(): Promise<{ success: boolean; message?: string }> {
+  if (!isTauriApp()) {
+    return { success: false, message: 'Not running inside Tauri desktop app' };
+  }
+  try {
+    const { invoke } = await import('@tauri-apps/api/core');
+    const res = await invoke<{ success: boolean; message?: string }>('relaunch_as_admin');
+    return res;
+  } catch (err: any) {
+    return { success: false, message: err?.message || String(err) };
   }
 }
 

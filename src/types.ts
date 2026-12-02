@@ -65,6 +65,7 @@ export interface SystemStatus {
   nodeVersion: string;
   host: string;
   isTauri?: boolean;
+  isAdmin?: boolean;
 }
 
 export interface CatalogPreset {

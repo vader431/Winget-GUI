@@ -29,14 +29,17 @@ Winget-Install-Packages/
 ├── Winget-Install-Packages-GUI.ps1 # WinForms GUI with Install and Update tabs
 ├── setup.bat                       # 1-click prerequisite validation & npm setup script
 ├── build.bat                       # 1-click native desktop compilation (Tauri .exe / .msi)
+├── build-installers.ps1            # PowerShell script to build & collect .exe / NSIS / .msi installers
 ├── server.ts                       # Express + Vite live backend on port 3000
 ├── src/                            # React + TypeScript + Tailwind UI components
 │   ├── App.tsx                     # Application state, localStorage persistence, live execution
-│   ├── components/                 # Header, InstallTab, UpdatesTab, UninstallTab, ProgressSection, LogViewer, PresetSelector
+│   ├── components/                 # Header, InstallTab, UpdatesTab, UninstallTab, ProgressSection, LogViewer, PresetSelector, ToastContainer
+│   ├── hooks/                      # Custom React hooks (useTheme)
 │   ├── data/                       # Curated package catalog, autocomplete suggestions & presets (presets.ts)
 │   └── utils/                      # Winget streaming, Tauri IPC bridge, exit code translation
 ├── src-tauri/                      # Tauri v2 native Rust desktop application & 32-bit RGBA icons
-├── todo.md                         # Project roadmap and task tracking
+├── .agents/skills/                 # Workspace skills (winget-catalog-sync, winget-app-verify, winget-error-diagnostics)
+├── TODO.md                         # Project roadmap and task tracking
 ├── README.md                       # Comprehensive user & developer documentation
 └── AGENTS.md                       # Agent instructions and workspace documentation
 ```
@@ -64,14 +67,14 @@ Winget-Install-Packages/
 ### 2. Web & Tauri Desktop GUI (`src/` & `src-tauri/`)
 - **Purpose**: Modern interactive desktop and web interface for `winget`.
 - **Key Features**:
-  - **Header**: Displays **Winget Package Manager** with the official 3D isometric icon, `v1.1.0` version badge, live host status indicator, and quick actions (Desktop App, View Script, Export/Import JSON, Settings).
+  - **Header**: Displays **Winget Package Manager** with the official 3D isometric icon, `v1.1.0` version badge, live host status indicator, **Admin / Run as Admin** elevation button (`relaunch_as_admin` in Tauri, `/api/system/elevate` in Express), and quick actions (Desktop App, View Script, Export/Import JSON, Settings).
   - **Install Tab (`InstallTab.tsx`)**: Groups packages by `category` in collapsible accordions, provides multi-profile presets toolbar (`PresetSelector.tsx`), search filtering, individual package uninstallation, and an "Add Custom Package" modal with live Winget repository search (`winget search`) and instant autocomplete suggestions.
   - **Updates Tab (`UpdatesTab.tsx`)**: Scans the system via `winget upgrade --include-unknown` and allows selective batch upgrading.
   - **Uninstall Tab (`UninstallTab.tsx`)**: Scans installed system packages via `winget list --source winget --accept-source-agreements` (showing only winget-managed packages), individual single-click uninstallation with confirmation dialog, and batch uninstallation.
   - **Progress Section (`ProgressSection.tsx`)**: Integrates a clean **Recharts circular progress bar** (`PieChart`) alongside linear overall and active-task marquee progress bars.
   - **Global Keyboard Shortcuts**: Complete accessibility via `Ctrl+S` (Start), `Ctrl+F` (Scan), `Ctrl+R` (Reset), `Ctrl+1/2/3` (Tab switching), and `Escape` (Dismiss modal).
   - **Scrollable Log Viewer (`LogViewer.tsx`)**: Fixed-height scrollable real-time console output with severity badges and error remediation hints.
-  - **Error Code Translation (`wingetErrorCodes.ts`)**: Translates MSI/file-lock errors (`0x8A150049` / `2316632137` and `0x8A150057` / `2316632151`) and provides 1-click process termination + retry.
+  - **Error Code Translation (`wingetErrorCodes.ts`)**: Translates MSI/file-lock errors (`0x8A150049`, `0x8A150057`), elevation/access errors (`0x80073D28` / `-2147009240`, `0x80070005`), and resource-in-use errors (`0x80073D02`), and provides 1-click process termination + retry.
 
 ### 3. `Winget-Install-Packages.ps1`
 - **Purpose**: Headless / CLI batch installer.
